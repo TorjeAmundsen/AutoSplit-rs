@@ -98,8 +98,9 @@ macro_rules! docs_url {
     };
 }
 
-/// Help > View Help and the settings' Tutorial button
+/// Help > View Help and F1
 const TUTORIAL_URL: &str = docs_url!("TUTORIAL.md");
+/// The settings' Manual button
 const IMAGE_SETTINGS_URL: &str = docs_url!("MANUAL.md#split-image-file-names");
 /// What to do once the profile is saved.
 type AfterSave = Box<dyn FnOnce(&Rc<Gui>)>;

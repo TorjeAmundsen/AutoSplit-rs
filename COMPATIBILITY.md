@@ -106,7 +106,7 @@ Window:
 - Help > View Log shows everything AutoSplit-rs logged, which is also in `autosplit.log`. Toufool's AutoSplit only shows errors, in message boxes, and those are here too.
 - Split image folder errors only get a message box when Start Auto Splitter, Reload Split Images or a run start loaded the folder. Otherwise they're logged, and the current image area says the folder can't be used. Toufool's AutoSplit mostly does the same.
 - Reload Split Images replaces the Reload Start Image button of Toufool's AutoSplit, since it loads and checks the whole folder. It doesn't show a message box when the folder has no start image.
-- Help > View Help opens [TUTORIAL.md](TUTORIAL.md), and the settings' Tutorial button the file name options in [MANUAL.md](MANUAL.md#split-image-file-names), not the tutorial of Toufool's AutoSplit.
+- Help > View Help opens [TUTORIAL.md](TUTORIAL.md), and the settings' Manual button opens the file name options in [MANUAL.md](MANUAL.md#split-image-file-names), not the tutorial of Toufool's AutoSplit.
 - Hotkey fields can be typed in, like `ctrl+shift+f5`, with the same check Toufool's AutoSplit does when setting one. In Toufool's AutoSplit, they're read-only.
 - Set Hotkey reads the key while the settings window has focus, not globally. Escape clears the hotkey, and clicking Set Hotkey again cancels.
 - Set Hotkey names keys without what Shift types on them (`shift+1`, not `shift+!`). Keypad keys are `num 7` whether Num Lock is on or not, where Toufool's AutoSplit records `home` with Num Lock off.
