@@ -835,7 +835,8 @@ pub fn fade_drops_note(split: &PresetSplit) -> String {
         [one] => (format!("Its {one} isn't"), "it"),
         many => (format!("Its {} aren't", many.join(" and ")), "them"),
     };
-    format!("{files} saved with a fade split. Switch Compare to L2 Norm, Histograms or pHash to keep {them}.")
+    let [others @ .., last] = ComparisonMethod::ALL.map(ComparisonMethod::name);
+    format!("{files} saved with a fade split. Switch Compare to {} or {last} to keep {them}.", others.join(", "))
 }
 
 /// `split` as it's saved, into the preset or the split library: instructions only go with a

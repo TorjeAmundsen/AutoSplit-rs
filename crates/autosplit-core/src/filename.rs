@@ -281,10 +281,14 @@ impl fmt::Display for FilenameWarning {
             Self::DummyAndPause { flags } => {
                 write!(f, "the flags {{{flags}}} combine dummy and pause, so all of the image's flags are ignored")
             }
-            Self::UnknownComparisonMethod(index) => write!(
-                f,
-                "comparison method {index} doesn't exist (0 is L2 norm, 1 histograms, 2 pHash), so the image compares as 0, which only matches a threshold of 0"
-            ),
+            Self::UnknownComparisonMethod(index) => {
+                let methods = ComparisonMethod::ALL.map(|method| format!("{} for {}", method.index(), method.name()));
+                write!(
+                    f,
+                    "comparison method {index} doesn't exist ({}), so the image compares as 0, which only matches a threshold of 0",
+                    methods.join(", ")
+                )
+            }
             Self::FadeOnly(setting) => {
                 write!(f, "the {} only applies to fade images, with the {{f}} flag, so it's ignored", setting.name())
             }

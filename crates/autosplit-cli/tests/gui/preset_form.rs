@@ -1314,8 +1314,8 @@ fn fade_split_needs_no_mask_but_a_color_written_right() {
     );
 }
 
-#[test_case(true, "boss.gzs", "" => "Its savestate isn't saved with a fade split. Switch Compare to L2 Norm, Histograms or pHash to keep it.".to_owned(); "a savestate")]
-#[test_case(true, "boss.gzs", "boss.png" => "Its savestate and screenshot aren't saved with a fade split. Switch Compare to L2 Norm, Histograms or pHash to keep them.".to_owned(); "a savestate and a screenshot")]
+#[test_case(true, "boss.gzs", "" => "Its savestate isn't saved with a fade split. Switch Compare to L2 Norm, Histograms, pHash or SSIM to keep it.".to_owned(); "a savestate")]
+#[test_case(true, "boss.gzs", "boss.png" => "Its savestate and screenshot aren't saved with a fade split. Switch Compare to L2 Norm, Histograms, pHash or SSIM to keep them.".to_owned(); "a savestate and a screenshot")]
 #[test_case(false, "boss.gzs", "boss.png" => String::new(); "not a fade split, which keeps them")]
 fn a_fade_split_says_which_files_it_drops(fade: bool, savestate: &str, screenshot: &str) -> String {
     // Arrange

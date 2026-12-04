@@ -7,7 +7,8 @@
 # ]
 # ///
 """
-Writes the SSIM values the Rust tests check against, to tests/reference/ssim.json.
+Writes the SSIM values the Rust tests check against, to tests/reference/ssim.json. Values below 0
+are written as 0, like the comparison returns them.
 
 AutoSplit has no SSIM, so these come from a plain numpy implementation instead, checked against
 scikit-image's structural_similarity for images without a mask. It compares the same split image
@@ -117,7 +118,8 @@ def main():
                 x, y, win_size=WINDOW, data_range=255, gaussian_weights=False, use_sample_covariance=False
             )
             assert abs(value - expected) < 1e-9, (case["split"], case["capture"], value, expected)
-        cases.append({"split": case["split"], "capture": case["capture"], "ssim": value})
+        # Comparisons never go below 0
+        cases.append({"split": case["split"], "capture": case["capture"], "ssim": max(0.0, value)})
 
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps(cases, indent=1) + "\n", encoding="utf-8")

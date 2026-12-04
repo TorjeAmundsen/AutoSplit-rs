@@ -101,7 +101,7 @@ pub struct SsimScratch {
     windows: Sums,
 }
 
-/// SSIM of the split image and `capture`, which has its size.
+/// SSIM of the split image and `capture`, which has its size. Between -1 and 1.
 pub(crate) fn similarity(
     source: &SsimSource,
     capture: &BgraImage,

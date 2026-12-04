@@ -37,7 +37,8 @@ pub enum ComparisonMethod {
 impl ComparisonMethod {
     pub const ALL: [ComparisonMethod; 4] = [Self::L2Norm, Self::Histograms, Self::PHash, Self::Ssim];
 
-    /// `None` for indexes AutoSplit maps to its dummy comparison, which always returns 0.
+    /// `None` for indexes that name no method. Those compare as 0, like AutoSplit's dummy
+    /// comparison, which AutoSplit also uses for SSIM's 3.
     pub fn from_index(index: i64) -> Option<Self> {
         match index {
             0 => Some(Self::L2Norm),
@@ -174,7 +175,9 @@ pub(crate) fn compare_resized(
             let capture_hash = phash_of(resized_capture, mask, masked, resize);
             1.0 - (features.phash ^ capture_hash).count_ones() as f64 / 64.0
         }
-        ComparisonMethod::Ssim => ssim::similarity(&features.ssim, resized_capture, mask, ssim),
+        // Below 0 means the images are unlike each other in opposite ways, which a threshold has no
+        // use for, and the runner's status starts its best similarity at 0
+        ComparisonMethod::Ssim => ssim::similarity(&features.ssim, resized_capture, mask, ssim).max(0.0),
     }
 }
 

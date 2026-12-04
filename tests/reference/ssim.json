@@ -112,7 +112,7 @@
  {
   "split": "tests/fixtures/synthetic/mask_small_16x16.png",
   "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
-  "ssim": -0.024979428333675696
+  "ssim": 0.0
  },
  {
   "split": "tests/fixtures/synthetic/mask_small_24x24.png",
@@ -132,7 +132,7 @@
  {
   "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
   "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
-  "ssim": -0.29544905242772324
+  "ssim": 0.0
  },
  {
   "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
@@ -207,7 +207,7 @@
  {
   "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
   "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
-  "ssim": -0.29541002380475145
+  "ssim": 0.0
  },
  {
   "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
@@ -282,7 +282,7 @@
  {
   "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
   "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
-  "ssim": -0.24886221169334272
+  "ssim": 0.0
  },
  {
   "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
@@ -357,7 +357,7 @@
  {
   "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
   "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
-  "ssim": -0.07452355172011382
+  "ssim": 0.0
  },
  {
   "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
