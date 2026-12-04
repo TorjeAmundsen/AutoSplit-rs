@@ -29,10 +29,9 @@ const C2: f64 = 58.5225;
 pub(crate) struct SsimSource {
     /// The split image in gray, 0 where the mask hides it.
     gray: Box<[u8]>,
-    /// Rows and columns of the top-left corners of the windows with a visible center. Empty when
+    /// Rows and columns of the top-left corners of the windows with a visible center. `None` when
     /// the image is one window.
-    rows: Range<usize>,
-    columns: Range<usize>,
+    windows: Option<(Range<usize>, Range<usize>)>,
 }
 
 impl SsimSource {
@@ -42,20 +41,20 @@ impl SsimSource {
         if let Some(mask) = mask {
             gray.iter_mut().zip(mask.bytes()).for_each(|(pixel, visible)| *pixel &= visible);
         }
-        let (rows, columns) = window_box(source.width(), source.height(), mask);
-        Self { gray, rows, columns }
+        let windows = window_box(source.width(), source.height(), mask);
+        Self { gray, windows }
     }
 }
 
 /// The smallest box of window corners that holds every window with a visible center, so small
-/// masks only compare around their visible part.
-fn window_box(width: usize, height: usize, mask: Option<&Mask>) -> (Range<usize>, Range<usize>) {
+/// masks only compare around their visible part. `None` without such a window.
+fn window_box(width: usize, height: usize, mask: Option<&Mask>) -> Option<(Range<usize>, Range<usize>)> {
     if width < WINDOW || height < WINDOW {
-        return (0..0, 0..0);
+        return None;
     }
     let (rows, columns) = (height - WINDOW + 1, width - WINDOW + 1);
     let Some(mask) = mask else {
-        return (0..rows, 0..columns);
+        return Some((0..rows, 0..columns));
     };
     let (mut top, mut bottom, mut left, mut right) = (usize::MAX, 0, usize::MAX, 0);
     for row in 0..rows {
@@ -66,7 +65,7 @@ fn window_box(width: usize, height: usize, mask: Option<&Mask>) -> (Range<usize>
             (left, right) = (left.min(first), right.max(last + 1));
         }
     }
-    if top == usize::MAX { (0..0, 0..0) } else { (top..bottom, left..right) }
+    (top != usize::MAX).then_some((top..bottom, left..right))
 }
 
 /// Window sums, one entry per column.
@@ -92,7 +91,7 @@ impl Sums {
 
 /// Working memory, kept between frames so SSIM doesn't allocate.
 #[derive(Default)]
-pub struct SsimScratch {
+pub(crate) struct SsimScratch {
     /// The capture in gray, filled in only inside the window box.
     gray: Vec<u8>,
     /// Sums over the window's height, for each column of the box.
@@ -113,11 +112,10 @@ pub(crate) fn similarity(
     let mask = mask.map(Mask::bytes);
     let SsimScratch { gray, columns: column_sums, windows } = scratch;
     gray.resize(width * height, 0);
-    let (rows, columns) = (source.rows.clone(), source.columns.clone());
-    if rows.is_empty() {
+    let Some((rows, columns)) = source.windows.clone() else {
         imgproc::bgr_to_gray(capture.data(), 4, gray);
         return one_window(&source.gray, gray, mask);
-    }
+    };
 
     // The pixels the windows cover
     let (left, right) = (columns.start, columns.end + WINDOW - 1);
@@ -231,8 +229,9 @@ fn one_window(x: &[u8], y: &[u8], mask: Option<&[u8]>) -> f64 {
 
 /// SSIM of one window from its sums over `n` pixels. With means `S/n`, variances and covariance
 /// `(n * Sab - Sa * Sb) / n^2`, and both sides of the fraction multiplied by `n^2`, everything up
-/// to the constants is an exact integer. That holds while `n` stays under about 8 million, and
-/// split images compare at about 76800 visible pixels.
+/// to the constants is an exact integer. The integers fit in i64 while `n` stays under about 8
+/// million, and they're exact as f64 while it stays under about 260000. Split images compare at
+/// about 76800 visible pixels.
 #[inline(always)]
 fn window_ssim(sx: i64, sy: i64, sxx: i64, syy: i64, sxy: i64, n: i64) -> f64 {
     let n2 = (n * n) as f64;

@@ -1,5 +1,5 @@
 //! The image comparison methods. L2 Norm, Histograms and pHash match AutoSplit's `compare.py`,
-//! SSIM is in [`crate::ssim`].
+//! SSIM is in `ssim.rs`.
 //!
 //! They compare a split image with a capture already resized to the split image's size,
 //! using the split image's mask when it has transparency.
