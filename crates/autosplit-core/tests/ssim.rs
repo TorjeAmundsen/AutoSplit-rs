@@ -42,7 +42,7 @@ fn similarities_match_the_reference() {
             let image = SplitImage::load(&repo_root().join(&case.split));
             let capture = BgraImage::open_png(&repo_root().join(&case.capture)).unwrap();
             let actual = ssim(&image, &capture, &mut CompareScratch::default());
-            ((actual - case.ssim).abs() > 1e-9)
+            (actual.is_nan() || (actual - case.ssim).abs() > 1e-9)
                 .then(|| format!("{} {}: {actual} != {}", case.split, case.capture, case.ssim))
         })
         .collect();

@@ -171,7 +171,7 @@ fn phash_trials() -> Vec<Trial> {
             let mut gray = [0_u8; 32 * 32];
 
             // Act
-            imgproc::bgr_to_gray(&upscaled, 4, &mut gray);
+            imgproc::bgra_to_gray(&upscaled, &mut gray);
 
             // Assert
             check("gray", sha256(&gray), expected_gray)

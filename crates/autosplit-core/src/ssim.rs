@@ -24,7 +24,7 @@ const RADIUS: usize = WINDOW / 2;
 const C1: f64 = 6.5025;
 const C2: f64 = 58.5225;
 
-/// The split image's part, prepared at load.
+/// The split image's part, made on its first SSIM comparison.
 #[derive(Clone, Debug)]
 pub(crate) struct SsimSource {
     /// The split image in gray, 0 where the mask hides it.
@@ -44,10 +44,10 @@ struct SourceWindows {
     sum: Box<[u16]>,
     /// `n * Sxx - Sx^2`, `n^2` times the variance, at most 49^2 * 127.5^2.
     spread: Box<[i32]>,
-    /// How many pixels are visible, at most 49.
-    count: Box<[u8]>,
-    /// How many windows have a visible center, which the mean divides by.
-    centers: usize,
+    /// How many of its pixels are visible, at most 49.
+    visible: Box<[u8]>,
+    /// How many windows have a visible center and so count toward the mean.
+    scored: usize,
 }
 
 impl SsimSource {
@@ -65,21 +65,21 @@ impl SsimSource {
 
 impl SourceWindows {
     fn new(gray: &[u8], width: usize, mask: Option<&Mask>, rows: Range<usize>, columns: Range<usize>) -> Self {
-        let visible = |i: usize| mask.is_none_or(|mask| mask.bytes()[i] != 0);
+        let is_visible = |i: usize| mask.is_none_or(|mask| mask.bytes()[i] != 0);
         let windows_of = |values: Vec<i32>| box_sums(&values, width, &rows, &columns);
         let sum = windows_of(gray.iter().map(|&pixel| pixel as i32).collect());
         let squares = windows_of(gray.iter().map(|&pixel| (pixel as i32).pow(2)).collect());
-        let count = windows_of((0..gray.len()).map(|i| visible(i) as i32).collect());
+        let visible = windows_of((0..gray.len()).map(|i| is_visible(i) as i32).collect());
         let spread =
-            (sum.iter().zip(&squares).zip(&count)).map(|((&sum, &squares), &n)| n * squares - sum * sum).collect();
+            (sum.iter().zip(&squares).zip(&visible)).map(|((&sum, &squares), &n)| n * squares - sum * sum).collect();
         let sum = sum.iter().map(|&sum| sum as u16).collect();
-        let count = count.iter().map(|&count| count as u8).collect();
-        let centers = rows
+        let visible = visible.iter().map(|&n| n as u8).collect();
+        let scored = rows
             .clone()
             .flat_map(|y| columns.clone().map(move |x| (y + RADIUS) * width + x + RADIUS))
-            .filter(|&center| visible(center))
+            .filter(|&center| is_visible(center))
             .count();
-        Self { sum, spread, count, centers, rows, columns }
+        Self { sum, spread, visible, scored, rows, columns }
     }
 }
 
@@ -194,7 +194,7 @@ pub(crate) fn similarity(
         total += row_similarity(source_windows, row, windows, centers, scores);
         add(column_sums, y, -1);
     }
-    total / source_windows.centers as f64
+    total / source_windows.scored as f64
 }
 
 /// Adds a row of pixels to the column sums, or takes it away with a `sign` of -1.
@@ -234,7 +234,7 @@ fn row_similarity(
     let len = source.columns.len();
     scores.resize(len, 0.0);
     let span = row * len..(row + 1) * len;
-    let (sx, spread, n) = (&source.sum[span.clone()], &source.spread[span.clone()], &source.count[span]);
+    let (sx, spread, n) = (&source.sum[span.clone()], &source.spread[span.clone()], &source.visible[span]);
     let (sy, syy, sxy) = (&windows.y[..len], &windows.yy[..len], &windows.xy[..len]);
     for i in 0..len {
         scores[i] =
@@ -248,7 +248,8 @@ fn row_similarity(
             *score = if visible != 0 { *score } else { 0.0 };
         }
     }
-    // Four running totals in a fixed order, so every instruction set rounds the same way
+    // Four independent totals so LLVM vectorizes the sum, added up in a fixed order so every
+    // instruction set still rounds the same way
     let (blocks, rest) = scores.as_chunks::<4>();
     let mut lanes = blocks.iter().fold([0.0; 4], |lanes, block| std::array::from_fn(|k| lanes[k] + block[k]));
     for (lane, score) in lanes.iter_mut().zip(rest) {

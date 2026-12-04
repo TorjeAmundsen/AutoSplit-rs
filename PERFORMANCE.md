@@ -7,19 +7,21 @@ Cost of one comparison, including the resize from a 1920x1080 capture. Median of
 | Opaque (compared at 320x240) | L2 norm | 42 us | 66 us |
 | Opaque | Histograms | 67 us | 191 us |
 | Opaque | pHash | 48 us | 173 us |
-| Opaque | SSIM | 166 us | none |
+| Opaque | SSIM | 166 us | n/a |
 | Masked, large visible area (compared at 887x499) | L2 norm | 48 us | 519 us |
 | Masked, large visible area | Histograms | 69 us | 885 us |
 | Masked, large visible area | pHash | 82 us | 3083 us |
-| Masked, large visible area | SSIM | 203 us | none |
+| Masked, large visible area | SSIM | 203 us | n/a |
 | Masked, small visible area (real AutoMask reset image) | L2 norm | 2.1 us | 159 us |
 | Masked, small visible area | Histograms | 4.2 us | 276 us |
 | Masked, small visible area | pHash | 13 us | 1138 us |
-| Masked, small visible area | SSIM | 22 us | none |
+| Masked, small visible area | SSIM | 22 us | n/a |
 
 The images are `opaque_bgr_320x240.png` and `mask_binary_1280x720_(0.9).png` in `tests/fixtures/synthetic`, and `reset_(0.96)_[0.1].png` in `tests/fixtures/real`.
 
-AutoSplit-rs is faster because masked images only resize and compare their visible pixels, nothing is allocated per frame, histograms and hashes are computed once at load, the split image's side of SSIM once on its first SSIM comparison, and a split image and reset image of the same size share one resize. The sums of the L2 norm and SSIM, pHash's shrinking and fade images use AVX2 or SSE4.1 when the CPU has them. About 28 us of every opaque row is the resize of the capture. An image's first SSIM comparison takes about 2 ms more, to work out its side, which never happens for images that don't compare by SSIM.
+AutoSplit-rs is faster because masked images only resize and compare their visible pixels, nothing is allocated per frame, histograms and hashes are computed once at load, and a split image and reset image of the same size share one resize. The sums of the L2 norm, SSIM and fade images, and pHash's shrinking, use AVX2 or SSE4.1 when the CPU has them. About 28 us of every opaque row is the resize of the capture.
+
+SSIM works out the split image's side of every window on the image's first SSIM comparison, which takes about 1 to 3 ms more, once. Images that don't compare by SSIM never do it.
 
 pHash shrinks the image to 8x8 first. For a masked image that only reads the visible pixels too: a hidden pixel counts as 0, and adding 0 changes no sum.
 
@@ -32,7 +34,7 @@ Fade images, which Toufool's AutoSplit doesn't have, compare with the image's co
 | Masked | Off | 20 us |
 | Masked | On | 30 us |
 
-Run `autosplit bench` to measure on your machine, with split images as arguments to time your own. `tools/bench/toufool.py` times Toufool's AutoSplit the same way. Its instructions are at the top of the file.
+Run `autosplit bench` to measure on your machine, with split images as arguments to time your own. It leaves out each image's first comparison, so it doesn't show SSIM's first one. `tools/bench/toufool.py` times Toufool's AutoSplit the same way. Its instructions are at the top of the file.
 
 Converting a whole 1080p frame to BGRA takes 0.26 to 0.64 ms, more than most comparisons above. Same CPU, median of 5 runs, using AVX2, with the areas cut from the middle of the frame. Raw copy is the cost of keeping a frame to convert later. The test frame fits in this CPU's 96 MB L3 cache, so a frame fresh from the device can take longer.
 

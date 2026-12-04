@@ -350,7 +350,7 @@ pub fn phash(bgra_8x8: &[u8; PHASH_INPUT_SIZE * PHASH_INPUT_SIZE * 4], resize: &
         &mut upscaled,
     );
     let mut gray = [0_u8; PHASH_DCT_SIZE * PHASH_DCT_SIZE];
-    imgproc::bgr_to_gray(&upscaled, 4, &mut gray);
+    imgproc::bgra_to_gray(&upscaled, &mut gray);
 
     let mut coefficients = dct_top_left(&gray);
     coefficients[0] = 0.0;
