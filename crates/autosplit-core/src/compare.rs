@@ -107,12 +107,14 @@ impl Mask {
 }
 
 /// What the histogram, pHash and SSIM methods compute from the split image. It never changes, so
-/// it's computed once at load instead of on every frame.
+/// it's computed once instead of on every frame.
 #[derive(Clone, Debug)]
 pub struct SourceFeatures {
     histogram: Box<[f32; HISTOGRAM_BINS]>,
     phash: u64,
-    ssim: SsimSource,
+    /// Made by the first SSIM comparison, since it takes a few bytes for every pixel and most
+    /// images never compare by SSIM.
+    ssim: OnceLock<SsimSource>,
 }
 
 impl SourceFeatures {
@@ -121,7 +123,7 @@ impl SourceFeatures {
         Self {
             histogram: Box::new(normalized_histogram(source, mask)),
             phash: phash_of(source, mask, &mut scratch.masked, &mut scratch.resize),
-            ssim: SsimSource::new(source, mask),
+            ssim: OnceLock::new(),
         }
     }
 }
@@ -177,7 +179,10 @@ pub(crate) fn compare_resized(
         }
         // Below 0 means the images are unlike each other in opposite ways, which a threshold has no
         // use for, and the runner's status starts its best similarity at 0
-        ComparisonMethod::Ssim => ssim::similarity(&features.ssim, resized_capture, mask, ssim).max(0.0),
+        ComparisonMethod::Ssim => {
+            let features = features.ssim.get_or_init(|| SsimSource::new(source, mask));
+            ssim::similarity(features, resized_capture, mask, ssim).max(0.0)
+        }
     }
 }
 

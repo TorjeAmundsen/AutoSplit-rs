@@ -796,14 +796,27 @@ impl LinearExactAxis {
 
 /// `cv::cvtColor(..., COLOR_BGR2GRAY)` for 8-bit, with 3 or 4 source channels.
 pub fn bgr_to_gray(src: &[u8], cn: usize, dst: &mut [u8]) {
+    for (pixel, out) in src.chunks_exact(cn).zip(dst.iter_mut()) {
+        *out = gray(pixel[0], pixel[1], pixel[2]);
+    }
+}
+
+/// [`bgr_to_gray`] for 4 channels, which vectorizes. Compiled for AVX2 and SSE4.1 as well.
+#[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
+pub fn bgra_to_gray(src: &[u8], dst: &mut [u8]) {
+    for (pixel, out) in src.as_chunks::<4>().0.iter().zip(dst.iter_mut()) {
+        *out = gray(pixel[0], pixel[1], pixel[2]);
+    }
+}
+
+#[inline(always)]
+fn gray(blue: u8, green: u8, red: u8) -> u8 {
     const SHIFT: u32 = 15;
     const BY: u32 = 3735;
     const GY: u32 = 19235;
     const RY: u32 = 9798;
-    for (pixel, out) in src.chunks_exact(cn).zip(dst.iter_mut()) {
-        let sum = pixel[0] as u32 * BY + pixel[1] as u32 * GY + pixel[2] as u32 * RY + (1 << (SHIFT - 1));
-        *out = (sum >> SHIFT) as u8;
-    }
+    let sum = blue as u32 * BY + green as u32 * GY + red as u32 * RY + (1 << (SHIFT - 1));
+    (sum >> SHIFT) as u8
 }
 
 /// Stretches `view` to `width` x `height` with bilinear filtering, as RGBA for showing on
