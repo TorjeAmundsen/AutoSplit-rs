@@ -2,6 +2,7 @@
 
 use autosplit_capture::DeviceInfo;
 use autosplit_core::commands::{Command, TimerLink};
+use autosplit_core::compare::ComparisonMethod;
 use autosplit_core::profile::{TimerConnection, UserProfile, VIDEO_CAPTURE_DEVICE, capture_method_name};
 
 /// A field's new value, as the settings window has it.
@@ -151,6 +152,11 @@ pub struct Shown {
     /// The profile asks for another timer connection than the one used, which waits for the
     /// run to end.
     pub timer_connection_waiting: bool,
+    /// The comparison methods' names, in index order.
+    pub comparison_methods: Vec<String>,
+    /// The profile's default comparison method in that list, or the nearest end of it for an
+    /// index that names no method.
+    pub comparison_method_index: i32,
 }
 
 impl Shown {
@@ -184,9 +190,12 @@ impl Shown {
             None if missing => (device_names.len() - 1) as i32,
             None => -1,
         };
+        let last_method = ComparisonMethod::ALL.len() as i64 - 1;
         Self {
             capture_methods,
             capture_method_index: i32::from(other_method),
+            comparison_methods: ComparisonMethod::ALL.map(|method| method.name().to_owned()).to_vec(),
+            comparison_method_index: profile.default_comparison_method.clamp(0, last_method) as i32,
             device_placeholder,
             device_names,
             device_index,

@@ -149,6 +149,9 @@ fn main() {
         .collect();
     settings.set_hotkeys(std::rc::Rc::new(slint::VecModel::from(hotkeys)).into());
     settings.set_setting_hotkey(2);
+    let methods: Vec<slint::SharedString> =
+        autosplit_core::compare::ComparisonMethod::ALL.iter().map(|method| method.name().into()).collect();
+    settings.set_comparison_methods(std::rc::Rc::new(slint::VecModel::from(methods)).into());
     settings.show().unwrap();
     for tab in 0..4 {
         settings.invoke_show_tab(tab);

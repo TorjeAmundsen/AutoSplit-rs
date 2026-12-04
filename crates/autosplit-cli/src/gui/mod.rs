@@ -1387,7 +1387,8 @@ impl Gui {
         settings.set_screenshot_on_skip(on(Command::Skip));
         settings.set_screenshot_on_undo(on(Command::Undo));
         settings.set_screenshot_on_pause(on(Command::Pause));
-        settings.set_default_comparison_method(profile.default_comparison_method.clamp(0, 2) as i32);
+        settings.set_comparison_methods(strings(shown.comparison_methods));
+        settings.set_default_comparison_method(shown.comparison_method_index);
         settings.set_default_similarity_threshold(profile.default_similarity_threshold as f32);
         settings.set_default_delay_time(profile.default_delay_time as f32);
         settings.set_default_pause_time(profile.default_pause_time as f32);

@@ -518,6 +518,17 @@ fn timer_connection_index(connection: TimerConnection) -> i32 {
     Shown::new(&profile, &[], false, TimerLink::from(connection)).timer_connection
 }
 
+#[test_case(3 => 3; "ssim")]
+#[test_case(7 => 3; "past the last method")]
+#[test_case(-1 => 0; "below the first method")]
+fn default_comparison_method_index(method: i64) -> i32 {
+    // Arrange
+    let profile = UserProfile { default_comparison_method: method, ..UserProfile::default() };
+
+    // Act, with the expected value checked by test_case
+    Shown::new(&profile, &[], false, TimerLink::Hotkeys).comparison_method_index
+}
+
 #[test]
 fn hotkeys_note_when_livesplit_controls_the_timer() {
     // Act

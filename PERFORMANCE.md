@@ -7,15 +7,15 @@ Cost of one comparison, including the resize from a 1920x1080 capture. Median of
 | Opaque (compared at 320x240) | L2 norm | 42 us | 66 us |
 | Opaque | Histograms | 67 us | 191 us |
 | Opaque | pHash | 48 us | 173 us |
-| Opaque | SSIM | 166 us | n/a |
+| Opaque | SSIM | 164 us | n/a |
 | Masked, large visible area (compared at 887x499) | L2 norm | 48 us | 519 us |
 | Masked, large visible area | Histograms | 69 us | 885 us |
 | Masked, large visible area | pHash | 82 us | 3083 us |
-| Masked, large visible area | SSIM | 203 us | n/a |
+| Masked, large visible area | SSIM | 199 us | n/a |
 | Masked, small visible area (real AutoMask reset image) | L2 norm | 2.1 us | 159 us |
 | Masked, small visible area | Histograms | 4.2 us | 276 us |
 | Masked, small visible area | pHash | 13 us | 1138 us |
-| Masked, small visible area | SSIM | 22 us | n/a |
+| Masked, small visible area | SSIM | 21 us | n/a |
 
 The images are `opaque_bgr_320x240.png` and `mask_binary_1280x720_(0.9).png` in `tests/fixtures/synthetic`, and `reset_(0.96)_[0.1].png` in `tests/fixtures/real`.
 
