@@ -60,7 +60,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> screenshot-on-skip;
     in-out property <bool> screenshot-on-undo;
     in-out property <bool> screenshot-on-pause;
-    // ComparisonMethod::ALL's names, set from Rust
+    // The Default Comparison Method list, in ComparisonMethod::ALL's order
     in property <[string]> comparison-methods;
     in-out property <int> default-comparison-method;
     in-out property <float> default-similarity-threshold: 0.9;

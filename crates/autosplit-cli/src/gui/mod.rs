@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use autosplit_capture::{DeviceInfo, list_devices};
 use autosplit_core::commands::{Command, TimerLink};
+use autosplit_core::compare::ComparisonMethod;
 use autosplit_core::hotkeys::HotkeyAction;
 use autosplit_core::profile::UserProfile;
 use autosplit_core::split_folder::{MAX_GROUP_SIZE, user_files};
@@ -351,6 +352,11 @@ pub fn file_name_parts(name: &str) -> ModelRc<NamePart> {
     name_parts_model(autosplit_core::filename::name_parts(name))
 }
 
+/// The settings' Default Comparison Method list: the comparison methods' names, in index order.
+pub fn comparison_method_names() -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from_iter(ComparisonMethod::ALL.map(|method| SharedString::from(method.name()))))
+}
+
 /// A file name's `parts`, like a ready-made split's, for the windows to color.
 pub fn name_parts_model(parts: Vec<autosplit_core::filename::NamePart>) -> ModelRc<NamePart> {
     use autosplit_core::filename::PartKind;
@@ -628,6 +634,7 @@ pub fn run(options: Options) -> Result<(), Error> {
         .into(),
     );
     windows.settings.set_hotkeys(ModelRc::from(gui.hotkeys.clone()));
+    windows.settings.set_comparison_methods(comparison_method_names());
     windows.main.set_group_rows(ModelRc::from(gui.group_rows.clone()));
     windows.main.set_current_tiles(ModelRc::from(gui.current_tiles.clone()));
     windows.tester.set_info(ModelRc::from(gui.tester_info.clone()));
@@ -1388,7 +1395,6 @@ impl Gui {
         settings.set_screenshot_on_skip(on(Command::Skip));
         settings.set_screenshot_on_undo(on(Command::Undo));
         settings.set_screenshot_on_pause(on(Command::Pause));
-        settings.set_comparison_methods(strings(shown.comparison_methods));
         settings.set_default_comparison_method(shown.comparison_method_index);
         settings.set_default_similarity_threshold(profile.default_similarity_threshold as f32);
         settings.set_default_delay_time(profile.default_delay_time as f32);

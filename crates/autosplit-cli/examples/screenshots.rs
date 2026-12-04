@@ -13,7 +13,9 @@ use autosplit::gui::ui::{
     LibraryEntryWindow, LibraryItem, LibraryStep, LibraryWindow, LogWindow, MainWindow, MakerRow, MakerWindow,
     MessageWindow, SettingsWindow, SimilarityRow, SplitForm, SplitValues, TesterReading, TesterWindow,
 };
-use autosplit::gui::{HOTKEY_ROWS, file_name_parts, name_parts_model, thumbnail, transparency_grid};
+use autosplit::gui::{
+    HOTKEY_ROWS, comparison_method_names, file_name_parts, name_parts_model, thumbnail, transparency_grid,
+};
 use autosplit_core::preset::PresetSplit;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel};
 use slint::platform::{Platform, WindowAdapter};
@@ -149,9 +151,7 @@ fn main() {
         .collect();
     settings.set_hotkeys(std::rc::Rc::new(slint::VecModel::from(hotkeys)).into());
     settings.set_setting_hotkey(2);
-    let methods: Vec<slint::SharedString> =
-        autosplit_core::compare::ComparisonMethod::ALL.iter().map(|method| method.name().into()).collect();
-    settings.set_comparison_methods(std::rc::Rc::new(slint::VecModel::from(methods)).into());
+    settings.set_comparison_methods(comparison_method_names());
     settings.show().unwrap();
     for tab in 0..4 {
         settings.invoke_show_tab(tab);
