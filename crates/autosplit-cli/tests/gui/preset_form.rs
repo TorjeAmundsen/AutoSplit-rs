@@ -1217,8 +1217,8 @@ fn the_compare_choices_are_the_methods_by_index_then_fade() {
     let indexes: Vec<usize> = CompareBy::ALL.iter().map(|by| by.index()).collect();
     let methods: Vec<i64> = ComparisonMethod::ALL.iter().map(|method| method.index()).collect();
 
-    // Assert: the form's 0 to 2 are the methods' own indexes
-    assert_eq!((indexes, methods), (vec![0, 1, 2, 3], vec![0, 1, 2]));
+    // Assert: the form's 0 to 3 are the methods' own indexes
+    assert_eq!((indexes, methods), (vec![0, 1, 2, 3, 4], vec![0, 1, 2, 3]));
 }
 
 #[test]
@@ -1227,7 +1227,7 @@ fn the_compare_choices_are_named_like_the_profile_methods() {
     let labels: Vec<&str> = CompareBy::ALL.iter().map(|by| by.label()).collect();
 
     // Assert
-    assert_eq!(labels, vec!["L2 Norm", "Histograms", "pHash", "Fade"]);
+    assert_eq!(labels, vec!["L2 Norm", "Histograms", "pHash", "SSIM", "Fade"]);
 }
 
 #[test]

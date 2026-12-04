@@ -75,9 +75,9 @@ export global SplitValues {
     in-out property <int> generation;
     in-out property <string> name;
     in-out property <int> kind;
-    // Where it is in CompareBy::ALL: 0 to 2 for a screenshot's method, 3 for a fade to a color
+    // Where it is in CompareBy::ALL: 0 to 3 for a screenshot's method, 4 for a fade to a color
     in-out property <int> compare;
-    out property <bool> fade: compare == 3;
+    out property <bool> fade: compare == 4;
     // A fade split's color as typed, kept when it's switched to a screenshot and back
     in-out property <string> color;
     // Milliseconds

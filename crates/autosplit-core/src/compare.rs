@@ -1,4 +1,5 @@
-//! The three image comparison methods, matching AutoSplit's `compare.py`.
+//! The image comparison methods. L2 Norm, Histograms and pHash match AutoSplit's `compare.py`,
+//! SSIM is in [`crate::ssim`].
 //!
 //! They compare a split image with a capture already resized to the split image's size,
 //! using the split image's mask when it has transparency.
@@ -11,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::image::BgraImage;
 use crate::imgproc::{self, ResizeBuffers};
+use crate::ssim::{self, SsimScratch, SsimSource};
 
 const MAXBYTE: f64 = 255.0;
 const PHASH_INPUT_SIZE: usize = 8;
@@ -28,10 +30,12 @@ pub enum ComparisonMethod {
     // Not p_hash
     #[serde(rename = "phash")]
     PHash,
+    /// Not in AutoSplit, which compares `^3^` images with its dummy method.
+    Ssim,
 }
 
 impl ComparisonMethod {
-    pub const ALL: [ComparisonMethod; 3] = [Self::L2Norm, Self::Histograms, Self::PHash];
+    pub const ALL: [ComparisonMethod; 4] = [Self::L2Norm, Self::Histograms, Self::PHash, Self::Ssim];
 
     /// `None` for indexes AutoSplit maps to its dummy comparison, which always returns 0.
     pub fn from_index(index: i64) -> Option<Self> {
@@ -39,6 +43,7 @@ impl ComparisonMethod {
             0 => Some(Self::L2Norm),
             1 => Some(Self::Histograms),
             2 => Some(Self::PHash),
+            3 => Some(Self::Ssim),
             _ => None,
         }
     }
@@ -49,6 +54,7 @@ impl ComparisonMethod {
             Self::L2Norm => "L2 Norm",
             Self::Histograms => "Histograms",
             Self::PHash => "pHash",
+            Self::Ssim => "SSIM",
         }
     }
 
@@ -57,6 +63,7 @@ impl ComparisonMethod {
             Self::L2Norm => 0,
             Self::Histograms => 1,
             Self::PHash => 2,
+            Self::Ssim => 3,
         }
     }
 }
@@ -98,12 +105,13 @@ impl Mask {
     }
 }
 
-/// What the histogram and pHash methods compute from the split image. It never changes, so
+/// What the histogram, pHash and SSIM methods compute from the split image. It never changes, so
 /// it's computed once at load instead of on every frame.
 #[derive(Clone, Debug)]
 pub struct SourceFeatures {
     histogram: Box<[f32; HISTOGRAM_BINS]>,
     phash: u64,
+    ssim: SsimSource,
 }
 
 impl SourceFeatures {
@@ -112,6 +120,7 @@ impl SourceFeatures {
         Self {
             histogram: Box::new(normalized_histogram(source, mask)),
             phash: phash_of(source, mask, &mut scratch.masked, &mut scratch.resize),
+            ssim: SsimSource::new(source, mask),
         }
     }
 }
@@ -125,6 +134,7 @@ pub struct CompareScratch {
     /// The capture resized for a masked image, with only its visible pixels filled in.
     pub(crate) resized_visible: BgraImage,
     pub(crate) masked: Vec<u8>,
+    pub(crate) ssim: SsimScratch,
     /// Size `resized` holds for the current frame, so a split image and the reset image of the
     /// same size share one resize.
     pub(crate) resized_for_frame: Option<(usize, usize)>,
@@ -153,8 +163,7 @@ pub(crate) fn compare_resized(
     features: &SourceFeatures,
     resized_capture: &BgraImage,
     mask: Option<&Mask>,
-    masked: &mut Vec<u8>,
-    resize: &mut ResizeBuffers,
+    (masked, resize, ssim): (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch),
 ) -> f64 {
     match method {
         ComparisonMethod::L2Norm => compare_l2_norm(source, resized_capture, mask),
@@ -165,6 +174,7 @@ pub(crate) fn compare_resized(
             let capture_hash = phash_of(resized_capture, mask, masked, resize);
             1.0 - (features.phash ^ capture_hash).count_ones() as f64 / 64.0
         }
+        ComparisonMethod::Ssim => ssim::similarity(&features.ssim, resized_capture, mask, ssim),
     }
 }
 

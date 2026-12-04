@@ -142,10 +142,11 @@ pub enum CompareBy {
 
 impl CompareBy {
     /// In the order the form lists them: the methods by their index, then Fade.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Screenshot(ComparisonMethod::L2Norm),
         Self::Screenshot(ComparisonMethod::Histograms),
         Self::Screenshot(ComparisonMethod::PHash),
+        Self::Screenshot(ComparisonMethod::Ssim),
         Self::Fade,
     ];
 
