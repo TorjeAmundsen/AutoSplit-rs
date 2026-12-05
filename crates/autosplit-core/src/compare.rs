@@ -113,8 +113,8 @@ pub struct SourceFeatures {
     histogram: Box<[f32; HISTOGRAM_BINS]>,
     phash: u64,
     /// Made by the first SSIM comparison, since it takes a few bytes for every pixel and most
-    /// images never compare by SSIM.
-    ssim: OnceLock<SsimSource>,
+    /// images never compare by SSIM. Boxed, so images that don't aren't bigger for it either.
+    ssim: OnceLock<Box<SsimSource>>,
 }
 
 impl SourceFeatures {
@@ -180,7 +180,7 @@ pub(crate) fn compare_resized(
         // Below 0 means the images are unlike each other in opposite ways, which a threshold has no
         // use for, and the runner's status starts its best similarity at 0
         ComparisonMethod::Ssim => {
-            let features = features.ssim.get_or_init(|| SsimSource::new(source, mask));
+            let features = features.ssim.get_or_init(|| Box::new(SsimSource::new(source, mask)));
             ssim::similarity(features, resized_capture, mask, ssim).max(0.0)
         }
     }
