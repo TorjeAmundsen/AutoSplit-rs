@@ -48,6 +48,9 @@ struct SourceWindows {
     visible: Box<[u8]>,
     /// How many windows have a visible center and so count toward the mean.
     scored: usize,
+    /// For each row, whether all its windows' pixels are visible, which every window of an
+    /// image without a mask is.
+    full: Box<[bool]>,
 }
 
 impl SsimSource {
@@ -66,34 +69,79 @@ impl SsimSource {
 impl SourceWindows {
     fn new(gray: &[u8], width: usize, mask: Option<&Mask>, rows: Range<usize>, columns: Range<usize>) -> Self {
         let is_visible = |i: usize| mask.is_none_or(|mask| mask.bytes()[i] != 0);
-        let windows_of = |values: Vec<i32>| box_sums(&values, width, &rows, &columns);
-        let sum = windows_of(gray.iter().map(|&pixel| pixel as i32).collect());
-        let squares = windows_of(gray.iter().map(|&pixel| (pixel as i32).pow(2)).collect());
-        let visible = windows_of((0..gray.len()).map(|i| is_visible(i) as i32).collect());
-        let spread =
-            (sum.iter().zip(&squares).zip(&visible)).map(|((&sum, &squares), &n)| n * squares - sum * sum).collect();
-        let sum = sum.iter().map(|&sum| sum as u16).collect();
-        let visible = visible.iter().map(|&n| n as u8).collect();
+        let (sum, spread, visible) = source_sums(gray, width, mask.map(Mask::bytes), &rows, &columns);
         let scored = rows
             .clone()
             .flat_map(|y| columns.clone().map(move |x| (y + RADIUS) * width + x + RADIUS))
             .filter(|&center| is_visible(center))
             .count();
-        Self { sum, spread, visible, scored, rows, columns }
+        let full =
+            visible.chunks(columns.len()).map(|row| row.iter().all(|&n| n as usize == WINDOW * WINDOW)).collect();
+        Self { sum, spread, visible, full, scored, rows, columns }
     }
 }
 
-/// Every window's sum of `values`, one per pixel, for the windows with corners in `rows` x
-/// `columns`, row by row. Sums across each row first, then down.
-fn box_sums(values: &[i32], width: usize, rows: &Range<usize>, columns: &Range<usize>) -> Box<[i32]> {
-    let row_len = columns.len();
-    let across: Vec<i32> = (rows.start..rows.end + WINDOW - 1)
-        .flat_map(|y| columns.clone().map(move |x| values[y * width + x..][..WINDOW].iter().sum::<i32>()))
-        .collect();
-    let across = &across;
-    (0..rows.len())
-        .flat_map(|row| (0..row_len).map(move |x| (0..WINDOW).map(|dy| across[(row + dy) * row_len + x]).sum::<i32>()))
-        .collect()
+/// Each window's sum of the split image's pixels, its spread and its visible pixel count, see
+/// [`SourceWindows`].
+type WindowSums = (Box<[u16]>, Box<[i32]>, Box<[u8]>);
+
+/// The [`WindowSums`] of the windows with corners in `rows` x `columns`, row by row. Keeps sums
+/// down each column like a frame does, then sums across. Compiled for AVX2 and SSE4.1 as well,
+/// picked at runtime.
+#[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
+fn source_sums(
+    gray: &[u8],
+    width: usize,
+    mask: Option<&[u8]>,
+    rows: &Range<usize>,
+    columns: &Range<usize>,
+) -> WindowSums {
+    let (left, right) = (columns.start, columns.end + WINDOW - 1);
+    let len = right - left;
+    let mut sums = [vec![0_i32; len], vec![0_i32; len], vec![0_i32; len]];
+    let add = |[cx, cxx, cn]: &mut [Vec<i32>; 3], y: usize, sign: i32| {
+        let span = y * width + left..y * width + right;
+        let pixels = &gray[span.clone()];
+        match mask {
+            Some(mask) => {
+                let mask = &mask[span];
+                for i in 0..len {
+                    let pixel = pixels[i] as i32;
+                    cx[i] += sign * pixel;
+                    cxx[i] += sign * pixel * pixel;
+                    cn[i] += sign * (mask[i] != 0) as i32;
+                }
+            }
+            None => {
+                for i in 0..len {
+                    let pixel = pixels[i] as i32;
+                    cx[i] += sign * pixel;
+                    cxx[i] += sign * pixel * pixel;
+                    cn[i] += sign;
+                }
+            }
+        }
+    };
+    for y in rows.start..rows.start + WINDOW - 1 {
+        add(&mut sums, y, 1);
+    }
+    let (row_len, windows) = (columns.len(), rows.len() * columns.len());
+    let (mut sum, mut spread, mut visible) = (vec![0; windows], vec![0; windows], vec![0; windows]);
+    for (row, y) in rows.clone().enumerate() {
+        add(&mut sums, y + WINDOW - 1, 1);
+        let span = row * row_len..(row + 1) * row_len;
+        let (sum, spread, visible) = (&mut sum[span.clone()], &mut spread[span.clone()], &mut visible[span]);
+        let [cx, cxx, cn] = &sums;
+        let window_sum = |sums: &[i32], i: usize| -> i32 { sums[i..i + WINDOW].iter().sum() };
+        for i in 0..row_len {
+            let (sx, sxx, n) = (window_sum(cx, i), window_sum(cxx, i), window_sum(cn, i));
+            sum[i] = sx as u16;
+            spread[i] = n * sxx - sx * sx;
+            visible[i] = n as u8;
+        }
+        add(&mut sums, y, -1);
+    }
+    (sum.into(), spread.into(), visible.into())
 }
 
 /// The smallest box of window corners that holds every window with a visible center, so small
@@ -136,6 +184,15 @@ impl Sums {
     }
 }
 
+/// The whole-number parts of one row of window scores, see [`window_parts`].
+#[derive(Default)]
+struct Parts {
+    mean: Vec<i32>,
+    covariance: Vec<i32>,
+    squares: Vec<i32>,
+    variance: Vec<i32>,
+}
+
 /// Working memory, kept between frames so SSIM doesn't allocate.
 #[derive(Default)]
 pub(crate) struct SsimScratch {
@@ -143,8 +200,8 @@ pub(crate) struct SsimScratch {
     gray: Vec<u8>,
     /// Sums over the window's height, for each column of the box.
     column_sums: Sums,
-    /// Sums over whole windows, for one row of them.
-    window_sums: Sums,
+    /// The whole-number parts of one row of windows.
+    parts: Parts,
     /// The scores of one row of windows.
     scores: Vec<f64>,
 }
@@ -159,7 +216,7 @@ pub(crate) fn similarity(
     let (width, height) = (capture.width(), capture.height());
     debug_assert_eq!(source.gray.len(), width * height);
     let mask = mask.map(Mask::bytes);
-    let SsimScratch { gray, column_sums, window_sums, scores } = scratch;
+    let SsimScratch { gray, column_sums, parts, scores } = scratch;
     gray.resize(width * height, 0);
     let Some(source_windows) = &source.windows else {
         imgproc::bgra_to_gray(capture.data(), gray);
@@ -178,87 +235,167 @@ pub(crate) fn similarity(
     }
 
     let gray: &[u8] = gray;
-    let add = |sums: &mut Sums, y: usize, sign: i32| {
-        let span = y * width + left..y * width + right;
-        add_row(sums, &source.gray[span.clone()], &gray[span], sign);
-    };
+    let span = |y: usize| y * width + left..y * width + right;
     column_sums.reset(right - left);
-    window_sums.reset(columns.len());
     for y in rows.start..rows.start + WINDOW - 1 {
-        add(column_sums, y, 1);
+        add_row(column_sums, &source.gray[span(y)], &gray[span(y)]);
     }
     let mut total = 0.0;
     for (row, y) in rows.clone().enumerate() {
-        add(column_sums, y + WINDOW - 1, 1);
-        sum_windows(column_sums, window_sums);
+        let new = span(y + WINDOW - 1);
+        if row == 0 {
+            add_row(column_sums, &source.gray[new.clone()], &gray[new]);
+        } else {
+            let old = span(y - 1);
+            slide_row(column_sums, [&source.gray[new.clone()], &gray[new], &source.gray[old.clone()], &gray[old]]);
+        }
         let centers = mask.map(|mask| &mask[(y + RADIUS) * width + left + RADIUS..][..columns.len()]);
-        total += row_similarity(source_windows, row, window_sums, centers, scores);
-        add(column_sums, y, -1);
+        window_parts(source_windows, row, column_sums, parts);
+        total += row_similarity(source_windows, row, parts, centers, scores);
     }
     total / source_windows.scored as f64
 }
 
-/// Adds a row of pixels to the column sums, or takes it away with a `sign` of -1. Compiled for AVX2
-/// and SSE4.1 as well, picked at runtime.
+/// Adds a row of pixels to the column sums. Compiled for AVX2 and SSE4.1 as well, picked at
+/// runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
-fn add_row(sums: &mut Sums, x: &[u8], y: &[u8], sign: i32) {
+fn add_row(sums: &mut Sums, x: &[u8], y: &[u8]) {
     let len = sums.y.len();
     let (x, y) = (&x[..len], &y[..len]);
     for i in 0..len {
         let (a, b) = (x[i] as i32, y[i] as i32);
-        sums.y[i] += sign * b;
-        sums.yy[i] += sign * b * b;
-        sums.xy[i] += sign * a * b;
+        sums.y[i] += b;
+        sums.yy[i] += b * b;
+        sums.xy[i] += a * b;
     }
 }
 
-/// Each window's sums from the column sums under it. Compiled for AVX2 and SSE4.1 as well, picked
-/// at runtime.
+/// Adds a row of pixels to the column sums and takes away the row a window's height above it, in
+/// one pass. `rows` is the split image's and the capture's new row, then their old row. Compiled
+/// for AVX2 and SSE4.1 as well, picked at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
-fn sum_windows(columns: &Sums, windows: &mut Sums) {
-    let pairs = [(&columns.y, &mut windows.y), (&columns.yy, &mut windows.yy), (&columns.xy, &mut windows.xy)];
-    for (columns, windows) in pairs {
-        for (i, window) in windows.iter_mut().enumerate() {
-            *window = columns[i..i + WINDOW].iter().sum();
-        }
+fn slide_row(sums: &mut Sums, rows: [&[u8]; 4]) {
+    let len = sums.y.len();
+    let [x_new, y_new, x_old, y_old] = rows.map(|row| &row[..len]);
+    let (sy, syy, sxy) = (&mut sums.y[..len], &mut sums.yy[..len], &mut sums.xy[..len]);
+    for i in 0..len {
+        let (a, b, c, d) = (x_new[i] as i32, y_new[i] as i32, x_old[i] as i32, y_old[i] as i32);
+        sy[i] += b - d;
+        syy[i] += b * b - d * d;
+        sxy[i] += a * b - c * d;
     }
 }
 
-/// The sum of the scores of a row of windows, leaving out windows whose center is hidden.
-/// `scores` is working memory. Compiled for AVX2 and SSE4.1 as well, picked at runtime.
+/// The whole-number parts of the scores of a row of windows, from the column sums under them.
+/// With `n` pixels and sums `S`: `2 * Sx * Sy`, `2 * (n * Sxy - Sx * Sy)`, `Sx^2 + Sy^2`, and the
+/// split image's spread plus `n * Syy - Sy^2`. None is above `2 * (49 * 255)^2`, so i32 holds them
+/// exactly, and working them out apart from the f64 part lets LLVM use eight lanes. Compiled for
+/// AVX2 and SSE4.1 as well, picked at runtime.
+#[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
+fn window_parts(source: &SourceWindows, row: usize, columns: &Sums, parts: &mut Parts) {
+    let len = source.columns.len();
+    let span = row * len..(row + 1) * len;
+    let (sx, spread, n) = (&source.sum[span.clone()], &source.spread[span.clone()], &source.visible[span]);
+    let [cy, cyy, cxy] = [&columns.y, &columns.yy, &columns.xy].map(|sums| &sums[..len + WINDOW - 1]);
+    let Parts { mean, covariance, squares, variance } = parts;
+    for part in [&mut *mean, &mut *covariance, &mut *squares, &mut *variance] {
+        part.resize(len, 0);
+    }
+    let parts = [mean, covariance, squares, variance].map(|part| &mut part[..len]);
+    if source.full[row] {
+        parts_of::<true>(sx, spread, n, [cy, cyy, cxy], parts);
+    } else {
+        parts_of::<false>(sx, spread, n, [cy, cyy, cxy], parts);
+    }
+}
+
+/// [`window_parts`], with every window's pixel count a constant 49 when `FULL`, which saves
+/// loading it and lets LLVM multiply by a constant.
+#[inline(always)]
+fn parts_of<const FULL: bool>(
+    sx: &[u16],
+    spread: &[i32],
+    n: &[u8],
+    [cy, cyy, cxy]: [&[i32]; 3],
+    [mean, covariance, squares, variance]: [&mut [i32]; 4],
+) {
+    let len = mean.len();
+    let window_sum = |sums: &[i32], i: usize| -> i32 { sums[i..i + WINDOW].iter().sum() };
+    for i in 0..len {
+        let (sy, syy, sxy) = (window_sum(cy, i), window_sum(cyy, i), window_sum(cxy, i));
+        let (sx, n) = (sx[i] as i32, if FULL { (WINDOW * WINDOW) as i32 } else { n[i] as i32 });
+        let product = sx * sy;
+        mean[i] = 2 * product;
+        covariance[i] = 2 * (n * sxy - product);
+        squares[i] = sx * sx + sy * sy;
+        variance[i] = spread[i] + n * syy - sy * sy;
+    }
+}
+
+/// The sum of the scores of a row of windows from their [`window_parts`], leaving out windows
+/// whose center is hidden. `scores` is working memory. Compiled for AVX2 and SSE4.1 as well,
+/// picked at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
 fn row_similarity(
     source: &SourceWindows,
     row: usize,
-    windows: &Sums,
+    parts: &Parts,
     centers: Option<&[u8]>,
     scores: &mut Vec<f64>,
 ) -> f64 {
     let len = source.columns.len();
     scores.resize(len, 0.0);
-    let span = row * len..(row + 1) * len;
-    let (sx, spread, n) = (&source.sum[span.clone()], &source.spread[span.clone()], &source.visible[span]);
-    let (sy, syy, sxy) = (&windows.y[..len], &windows.yy[..len], &windows.xy[..len]);
-    for i in 0..len {
-        scores[i] =
-            window_ssim(sx[i] as f64, spread[i] as f64, n[i] as f64, sy[i] as f64, syy[i] as f64, sxy[i] as f64);
-    }
-    // Scores every window and then drops those with a hidden center, so no branch stops the
-    // scoring from vectorizing. A hidden center's window can have no visible pixels, and its NaN
-    // is dropped here.
-    if let Some(centers) = centers {
-        for (score, &visible) in scores.iter_mut().zip(&centers[..len]) {
-            *score = if visible != 0 { *score } else { 0.0 };
-        }
+    let n = &source.visible[row * len..(row + 1) * len];
+    let Parts { mean, covariance, squares, variance } = parts;
+    let parts = [mean, covariance, squares, variance].map(|part| &part[..len]);
+    if source.full[row] {
+        scores_of::<true>(n, parts, &mut scores[..len]);
+    } else {
+        scores_of::<false>(n, parts, &mut scores[..len]);
     }
     // Four independent totals so LLVM vectorizes the sum, added up in a fixed order so every
     // instruction set still rounds the same way
-    let (blocks, rest) = scores.as_chunks::<4>();
-    let mut lanes = blocks.iter().fold([0.0; 4], |lanes, block| std::array::from_fn(|k| lanes[k] + block[k]));
-    for (lane, score) in lanes.iter_mut().zip(rest) {
-        *lane += score;
-    }
+    let (blocks, rest) = scores[..len].as_chunks::<4>();
+    let lanes = match centers {
+        // Scores every window and then counts a hidden center's score as 0, so no branch stops the
+        // scoring from vectorizing. A hidden center's window can have no visible pixels, and its
+        // NaN is dropped here. Selecting while adding rather than zeroing the scores first keeps
+        // LLVM from making it a masked store, which is slow on AMD processors.
+        Some(centers) => {
+            let (center_blocks, center_rest) = centers[..len].as_chunks::<4>();
+            let mut lanes = blocks.iter().zip(center_blocks).fold([0.0; 4], |lanes, (block, centers)| {
+                std::array::from_fn(|k| lanes[k] + if centers[k] != 0 { block[k] } else { 0.0 })
+            });
+            for ((lane, score), &visible) in lanes.iter_mut().zip(rest).zip(center_rest) {
+                *lane += if visible != 0 { *score } else { 0.0 };
+            }
+            lanes
+        }
+        None => {
+            let mut lanes = blocks.iter().fold([0.0; 4], |lanes, block| std::array::from_fn(|k| lanes[k] + block[k]));
+            for (lane, score) in lanes.iter_mut().zip(rest) {
+                *lane += score;
+            }
+            lanes
+        }
+    };
     (lanes[0] + lanes[1]) + (lanes[2] + lanes[3])
+}
+
+/// The scores from [`window_parts`], with every window's pixel count a constant 49 when `FULL`.
+/// The same operations in the same order as [`window_ssim`], on the same whole numbers.
+#[inline(always)]
+fn scores_of<const FULL: bool>(n: &[u8], parts: [&[i32]; 4], scores: &mut [f64]) {
+    let len = scores.len();
+    let n = &n[..len];
+    let [mean, covariance, squares, variance] = parts.map(|part| &part[..len]);
+    for i in 0..len {
+        let n2 = if FULL { (WINDOW * WINDOW * WINDOW * WINDOW) as f64 } else { (n[i] as i32 * n[i] as i32) as f64 };
+        let (c1, c2) = (C1 * n2, C2 * n2);
+        let numerator = (mean[i] as f64 + c1) * (covariance[i] as f64 + c2);
+        let denominator = (squares[i] as f64 + c1) * (variance[i] as f64 + c2);
+        scores[i] = numerator / denominator;
+    }
 }
 
 /// The whole image as one window, for images smaller than a window or masks with no visible
