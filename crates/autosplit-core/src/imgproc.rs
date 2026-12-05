@@ -794,7 +794,8 @@ impl LinearExactAxis {
     }
 }
 
-/// `cv::cvtColor(..., COLOR_BGRA2GRAY)` for 8-bit. Compiled for AVX2 and SSE4.1 as well.
+/// `cv::cvtColor(..., COLOR_BGRA2GRAY)` for 8-bit. Compiled for AVX2 and SSE4.1 as well, picked at
+/// runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
 pub fn bgra_to_gray(src: &[u8], dst: &mut [u8]) {
     const SHIFT: u32 = 15;

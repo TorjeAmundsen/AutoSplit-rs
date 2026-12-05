@@ -530,8 +530,7 @@ fn default_comparison_method_list_names_every_method_in_index_order() {
 }
 
 #[test_case(3 => 3; "ssim")]
-#[test_case(7 => 3; "past the last method")]
-#[test_case(-1 => 0; "below the first method")]
+#[test_case(7 => -1; "an index that names no method")]
 fn default_comparison_method_index(method: i64) -> i32 {
     // Arrange
     let profile = UserProfile { default_comparison_method: method, ..UserProfile::default() };

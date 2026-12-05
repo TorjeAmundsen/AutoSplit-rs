@@ -152,8 +152,9 @@ pub struct Shown {
     /// The profile asks for another timer connection than the one used, which waits for the
     /// run to end.
     pub timer_connection_waiting: bool,
-    /// The profile's default comparison method in that list, or the nearest end of it for an
-    /// index that names no method.
+    /// The profile's default comparison method in the Default Comparison Method list,
+    /// `gui::comparison_method_names`. -1 for an index that names no method, which compares every
+    /// image as 0: the list shows none, so picking any method saves it.
     pub comparison_method_index: i32,
 }
 
@@ -188,11 +189,11 @@ impl Shown {
             None if missing => (device_names.len() - 1) as i32,
             None => -1,
         };
-        let last_method = ComparisonMethod::ALL.len() as i64 - 1;
         Self {
             capture_methods,
             capture_method_index: i32::from(other_method),
-            comparison_method_index: profile.default_comparison_method.clamp(0, last_method) as i32,
+            comparison_method_index: ComparisonMethod::from_index(profile.default_comparison_method)
+                .map_or(-1, |method| method.index() as i32),
             device_placeholder,
             device_names,
             device_index,

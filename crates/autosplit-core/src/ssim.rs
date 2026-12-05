@@ -110,7 +110,8 @@ fn window_box(width: usize, height: usize, mask: Option<&Mask>) -> Option<(Range
     for row in 0..rows {
         let centers = &mask.bytes()[(row + RADIUS) * width + RADIUS..][..columns];
         if let Some(first) = centers.iter().position(|&visible| visible != 0) {
-            let last = centers.iter().rposition(|&visible| visible != 0).unwrap_or(first);
+            // There's one, at `first`
+            let last = centers.iter().rposition(|&visible| visible != 0).unwrap();
             (top, bottom) = (top.min(row), row + 1);
             (left, right) = (left.min(first), right.max(last + 1));
         }
@@ -141,9 +142,9 @@ pub(crate) struct SsimScratch {
     /// The capture in gray, filled in only inside the window box.
     gray: Vec<u8>,
     /// Sums over the window's height, for each column of the box.
-    columns: Sums,
+    column_sums: Sums,
     /// Sums over whole windows, for one row of them.
-    windows: Sums,
+    window_sums: Sums,
     /// The scores of one row of windows.
     scores: Vec<f64>,
 }
@@ -158,7 +159,7 @@ pub(crate) fn similarity(
     let (width, height) = (capture.width(), capture.height());
     debug_assert_eq!(source.gray.len(), width * height);
     let mask = mask.map(Mask::bytes);
-    let SsimScratch { gray, columns: column_sums, windows, scores } = scratch;
+    let SsimScratch { gray, column_sums, window_sums, scores } = scratch;
     gray.resize(width * height, 0);
     let Some(source_windows) = &source.windows else {
         imgproc::bgra_to_gray(capture.data(), gray);
@@ -182,22 +183,23 @@ pub(crate) fn similarity(
         add_row(sums, &source.gray[span.clone()], &gray[span], sign);
     };
     column_sums.reset(right - left);
-    windows.reset(columns.len());
+    window_sums.reset(columns.len());
     for y in rows.start..rows.start + WINDOW - 1 {
         add(column_sums, y, 1);
     }
     let mut total = 0.0;
     for (row, y) in rows.clone().enumerate() {
         add(column_sums, y + WINDOW - 1, 1);
-        window_sums(column_sums, windows);
+        sum_windows(column_sums, window_sums);
         let centers = mask.map(|mask| &mask[(y + RADIUS) * width + left + RADIUS..][..columns.len()]);
-        total += row_similarity(source_windows, row, windows, centers, scores);
+        total += row_similarity(source_windows, row, window_sums, centers, scores);
         add(column_sums, y, -1);
     }
     total / source_windows.scored as f64
 }
 
-/// Adds a row of pixels to the column sums, or takes it away with a `sign` of -1.
+/// Adds a row of pixels to the column sums, or takes it away with a `sign` of -1. Compiled for AVX2
+/// and SSE4.1 as well, picked at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
 fn add_row(sums: &mut Sums, x: &[u8], y: &[u8], sign: i32) {
     let len = sums.y.len();
@@ -210,9 +212,10 @@ fn add_row(sums: &mut Sums, x: &[u8], y: &[u8], sign: i32) {
     }
 }
 
-/// Each window's sums from the column sums under it.
+/// Each window's sums from the column sums under it. Compiled for AVX2 and SSE4.1 as well, picked
+/// at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
-fn window_sums(columns: &Sums, windows: &mut Sums) {
+fn sum_windows(columns: &Sums, windows: &mut Sums) {
     let pairs = [(&columns.y, &mut windows.y), (&columns.yy, &mut windows.yy), (&columns.xy, &mut windows.xy)];
     for (columns, windows) in pairs {
         for (i, window) in windows.iter_mut().enumerate() {
@@ -222,7 +225,7 @@ fn window_sums(columns: &Sums, windows: &mut Sums) {
 }
 
 /// The sum of the scores of a row of windows, leaving out windows whose center is hidden.
-/// `scores` is working memory.
+/// `scores` is working memory. Compiled for AVX2 and SSE4.1 as well, picked at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
 fn row_similarity(
     source: &SourceWindows,
