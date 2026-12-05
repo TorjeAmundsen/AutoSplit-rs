@@ -10,6 +10,7 @@ use crate::filename::{
 };
 use crate::image::{BgraImage, BgraView};
 use crate::imgproc::{self, ResizeBuffers};
+use crate::ssim::SsimScratch;
 
 const COMPARISON_RESIZE_WIDTH: usize = 320;
 const COMPARISON_RESIZE_HEIGHT: usize = 240;
@@ -268,8 +269,8 @@ impl SplitImage {
         let SplitContent::Image { pixels, features, .. } = &self.content else {
             return 0.0;
         };
-        self.compare_resized(capture, scratch, |resized, mask, (masked, resize)| {
-            compare::compare_resized(method, pixels, features, resized, mask, masked, resize)
+        self.compare_resized(capture, scratch, |resized, mask, scratch| {
+            compare::compare_resized(method, pixels, features, resized, mask, scratch)
         })
     }
 
@@ -279,7 +280,7 @@ impl SplitImage {
         &self,
         capture: Option<BgraView>,
         scratch: &mut CompareScratch,
-        compare: impl FnOnce(&BgraImage, Option<&Mask>, (&mut Vec<u8>, &mut ResizeBuffers)) -> T,
+        compare: impl FnOnce(&BgraImage, Option<&Mask>, (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch)) -> T,
     ) -> T {
         let Some(capture) = capture.filter(|capture| !capture.is_empty()) else {
             return T::default();
@@ -288,7 +289,8 @@ impl SplitImage {
             return T::default();
         };
         let size = (pixels.width(), pixels.height());
-        let CompareScratch { resize, resized, resized_visible, masked, resized_for_frame, frame_active, .. } = scratch;
+        let CompareScratch { resize, resized, resized_visible, masked, ssim, resized_for_frame, frame_active, .. } =
+            scratch;
         let resized_capture = match mask {
             _ if *resized_for_frame == Some(size) => &*resized,
             // The comparisons only read the visible pixels
@@ -304,7 +306,7 @@ impl SplitImage {
                 &*resized
             }
         };
-        compare(resized_capture, mask.as_ref(), (masked, resize))
+        compare(resized_capture, mask.as_ref(), (masked, resize, ssim))
     }
 }
 

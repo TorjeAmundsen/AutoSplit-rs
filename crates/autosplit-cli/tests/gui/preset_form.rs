@@ -1217,8 +1217,8 @@ fn the_compare_choices_are_the_methods_by_index_then_fade() {
     let indexes: Vec<usize> = CompareBy::ALL.iter().map(|by| by.index()).collect();
     let methods: Vec<i64> = ComparisonMethod::ALL.iter().map(|method| method.index()).collect();
 
-    // Assert: the form's 0 to 2 are the methods' own indexes
-    assert_eq!((indexes, methods), (vec![0, 1, 2, 3], vec![0, 1, 2]));
+    // Assert: the form's 0 to 3 are the methods' own indexes
+    assert_eq!((indexes, methods), (vec![0, 1, 2, 3, 4], vec![0, 1, 2, 3]));
 }
 
 #[test]
@@ -1227,7 +1227,7 @@ fn the_compare_choices_are_named_like_the_profile_methods() {
     let labels: Vec<&str> = CompareBy::ALL.iter().map(|by| by.label()).collect();
 
     // Assert
-    assert_eq!(labels, vec!["L2 Norm", "Histograms", "pHash", "Fade"]);
+    assert_eq!(labels, vec!["L2 Norm", "Histograms", "pHash", "SSIM", "Fade"]);
 }
 
 #[test]
@@ -1314,8 +1314,8 @@ fn fade_split_needs_no_mask_but_a_color_written_right() {
     );
 }
 
-#[test_case(true, "boss.gzs", "" => "Its savestate isn't saved with a fade split. Switch Compare to L2 Norm, Histograms or pHash to keep it.".to_owned(); "a savestate")]
-#[test_case(true, "boss.gzs", "boss.png" => "Its savestate and screenshot aren't saved with a fade split. Switch Compare to L2 Norm, Histograms or pHash to keep them.".to_owned(); "a savestate and a screenshot")]
+#[test_case(true, "boss.gzs", "" => "Its savestate isn't saved with a fade split. Switch Compare to L2 Norm, Histograms, pHash or SSIM to keep it.".to_owned(); "a savestate")]
+#[test_case(true, "boss.gzs", "boss.png" => "Its savestate and screenshot aren't saved with a fade split. Switch Compare to L2 Norm, Histograms, pHash or SSIM to keep them.".to_owned(); "a savestate and a screenshot")]
 #[test_case(false, "boss.gzs", "boss.png" => String::new(); "not a fade split, which keeps them")]
 fn a_fade_split_says_which_files_it_drops(fade: bool, savestate: &str, screenshot: &str) -> String {
     // Arrange

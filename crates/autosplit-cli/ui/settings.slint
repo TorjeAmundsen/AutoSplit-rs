@@ -60,6 +60,8 @@ export component SettingsWindow inherits Window {
     in-out property <bool> screenshot-on-skip;
     in-out property <bool> screenshot-on-undo;
     in-out property <bool> screenshot-on-pause;
+    // The Default Comparison Method list, in ComparisonMethod::ALL's order
+    in property <[string]> comparison-methods;
     in-out property <int> default-comparison-method;
     in-out property <float> default-similarity-threshold: 0.9;
     in-out property <float> default-delay-time: 0;
@@ -334,13 +336,13 @@ export component SettingsWindow inherits Window {
                 y: 10px;
                 width: 170px;
                 height: 26px;
-                model: ["L2 Norm", "Histograms", "pHash"];
+                model: root.comparison-methods;
                 current-index <=> root.default-comparison-method;
                 selected => { root.changed(Setting.default-comparison-method); }
 
                 Tooltip {
                     Tip {
-                        text: "L2 Norm:\nThis method should be fine to use for most cases.\nIt finds the difference between each pixel, squares it, sums it over the entire image and takes the square root.\nThis is very fast but is a problem if your image is high frequency.\nAny translational movement or rotation can cause similarity to be very different.\n\nHistograms:\nAn explanation on Histograms comparison can be found here\nhttps://mpatacchiola.github.io/blog/2016/11/12/the-simplest-classifier-histogram-intersection.html\nThis is a great method to use if you are using several masked images.\n> This algorithm is particular reliable when the colour is a strong predictor of the object identity.\n> The histogram intersection [...] is robust to occluding objects in the foreground.\n\nPerceptual Hash:\nAn explanation on pHash comparison can be found here\nhttp://www.hackerfactor.com/blog/index.php?/archives/432-Looks-Like-It.html\nWith masked images, the transparent part is black in both images, so other screens score higher too. Check the threshold against them.";
+                        text: "L2 Norm compares every pixel, fast and fine for most images.\n\nHistograms compares the colors wherever they are, for a moving or rotating target. Good for masked images.\n\npHash compares the overall shape. With masked images, the transparent part is black in both images, so other screens score higher too. Check the threshold against them.\n\nSSIM compares the pattern of light and dark around each pixel. A matching screen scores lower than with L2 Norm, so set the threshold lower.\n\nSee Image Settings in the manual for more details.";
                     }
                 }
             }
@@ -524,7 +526,7 @@ export component SettingsWindow inherits Window {
                 width: 360px;
                 height: 61px;
                 wrap: word-wrap;
-                text: "Each image can set its own settings and flags in its file name, which override these defaults. The tutorial lists all available file name settings and flags.";
+                text: "Each image can set its own settings and flags in its file name, which override these defaults. The manual lists all available file name settings and flags.";
             }
 
             Button {
@@ -532,7 +534,7 @@ export component SettingsWindow inherits Window {
                 y: 376px;
                 width: 80px;
                 height: 28px;
-                text: "Tutorial";
+                text: "Manual";
                 clicked => { root.open-readme(); }
             }
         }

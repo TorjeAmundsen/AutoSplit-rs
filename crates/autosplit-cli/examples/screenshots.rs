@@ -5,13 +5,19 @@ use std::rc::Rc;
 
 use autosplit::gui::maker_plan::row_places;
 use autosplit::gui::messages::Buttons;
-use autosplit::gui::preset_form::{FADE_MASK_NAME_CHARS, MASK_NAME_CHARS, SAVESTATE_NAME_CHARS, elide_middle};
+use autosplit::gui::preset_form::{
+    CompareBy, FADE_MASK_NAME_CHARS, MASK_NAME_CHARS, SAVESTATE_NAME_CHARS, elide_middle, fade_drops_note,
+};
 use autosplit::gui::ui::{
     AboutWindow, EntryStep, HotkeyRow, InfoCell, InlineMessage, InstructionCard, InstructionsWindow,
     LibraryEntryWindow, LibraryItem, LibraryStep, LibraryWindow, LogWindow, MainWindow, MakerRow, MakerWindow,
     MessageWindow, SettingsWindow, SimilarityRow, SplitForm, SplitValues, TesterReading, TesterWindow,
 };
-use autosplit::gui::{HOTKEY_ROWS, file_name_parts, name_parts_model, thumbnail, transparency_grid};
+use autosplit::gui::{
+    HOTKEY_ROWS, comparison_method_names, file_name_parts, name_parts_model, set_compare_choices, thumbnail,
+    transparency_grid,
+};
+use autosplit_core::preset::PresetSplit;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{ComponentHandle, PhysicalSize};
@@ -146,6 +152,7 @@ fn main() {
         .collect();
     settings.set_hotkeys(std::rc::Rc::new(slint::VecModel::from(hotkeys)).into());
     settings.set_setting_hotkey(2);
+    settings.set_comparison_methods(comparison_method_names());
     settings.show().unwrap();
     for tab in 0..4 {
         settings.invoke_show_tab(tab);
@@ -435,8 +442,7 @@ Replace them?",
     maker.set_editing(true);
     let kinds: Vec<slint::SharedString> = ["Split", "Start Image", "Reset Image"].map(Into::into).into();
     maker.set_kinds(std::rc::Rc::new(slint::VecModel::from(kinds)).into());
-    let compares: Vec<slint::SharedString> = ["L2 Norm", "Histograms", "pHash", "Fade"].map(Into::into).into();
-    maker.set_compares(std::rc::Rc::new(slint::VecModel::from(compares)).into());
+    set_compare_choices(&maker);
     let games: Vec<slint::SharedString> =
         ["The Legend of Zelda: Ocarina of Time", "New game..."].map(Into::into).into();
     maker.set_edit_games(std::rc::Rc::new(slint::VecModel::from(games)).into());
@@ -490,16 +496,19 @@ Replace them?",
     maker.set_form(SplitForm { savestate_copied: false, ..maker.get_form() });
     save(&window, PhysicalSize::new(828, 726), &folder.join("maker-edit-plain.png"));
     // A fade split of the whole screen
-    values.set_compare(3);
+    values.set_compare(CompareBy::Fade.index() as i32);
     values.set_color("#a0a0a0".into());
     values.set_threshold(0.995);
     maker.set_form(SplitForm {
         mask: "".into(),
         fade_color: slint::Color::from_rgb_u8(0xa0, 0xa0, 0xa0),
         // Its savestate from before, which saving leaves out
-        fade_drops:
-            "Its savestate isn't saved with a fade split. Switch Compare to L2 Norm, Histograms or pHash to keep it."
-                .into(),
+        fade_drops: fade_drops_note(&PresetSplit {
+            fade: Some("#a0a0a0".into()),
+            savestate: "006 enter deku.gzs".into(),
+            ..Default::default()
+        })
+        .into(),
         ..maker.get_form()
     });
     save(&window, PhysicalSize::new(828, 726), &folder.join("maker-edit-fade.png"));

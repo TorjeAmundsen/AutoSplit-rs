@@ -92,6 +92,18 @@ fn warning_message_names_the_value_and_the_fallback() {
     assert_eq!(message, "the threshold 1.5 isn't between 0 and 1, so the profile's default is used");
 }
 
+#[test]
+fn unknown_method_warning_lists_every_method() {
+    // Act
+    let message = FilenameWarning::UnknownComparisonMethod(5).to_string();
+
+    // Assert
+    assert_eq!(
+        message,
+        "comparison method 5 doesn't exist (0 for L2 Norm, 1 for Histograms, 2 for pHash, 3 for SSIM), so the image compares as 0, which only matches a threshold of 0"
+    );
+}
+
 #[test_case("reset.png", RESET_KEYWORD => true; "reset alone")]
 #[test_case("03_reset_room.png", RESET_KEYWORD => true; "reset between underscores")]
 #[test_case("02reset.png", RESET_KEYWORD => true; "digits before reset")]
