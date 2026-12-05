@@ -41,12 +41,13 @@ use self::document::{Document, folder_text, profile_on_open};
 use self::log::LogLines;
 use self::messages::{Answer, Message, MessageQueue};
 use self::placement::{Area, centered_over};
+use self::preset_form::CompareBy;
 use self::recorder::{PRIMARY, key_character, modifiers_held, pressed_key};
 use self::settings_form::SettingEdit;
 use self::ui::{
     AboutWindow, HotkeyRow, InfoCell, InlineMessage, InstructionsWindow, LibraryEntryWindow, LibraryWindow, LogWindow,
     MainWindow, MakerRow, MakerWindow, MessageWindow, NameKind, NamePart, Setting, SettingsWindow, SimilarityRow,
-    TesterWindow, WindowFocus,
+    SplitValues, TesterWindow, WindowFocus,
 };
 use self::view::{GuiView, Picture, Update};
 use crate::console::Console;
@@ -355,6 +356,14 @@ pub fn file_name_parts(name: &str) -> ModelRc<NamePart> {
 /// The settings' Default Comparison Method list: the comparison methods' names, in index order.
 pub fn comparison_method_names() -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from_iter(ComparisonMethod::ALL.map(|method| SharedString::from(method.name()))))
+}
+
+/// Fills Make Split Images' Compare list from `CompareBy::ALL` and tells the split form which
+/// choice is Fade, which shows the color fields.
+pub fn set_compare_choices(maker: &MakerWindow) {
+    let labels: Vec<SharedString> = CompareBy::ALL.iter().map(|by| by.label().into()).collect();
+    maker.set_compares(ModelRc::new(VecModel::from(labels)));
+    maker.global::<SplitValues>().set_fade_index(CompareBy::Fade.index() as i32);
 }
 
 /// A file name's `parts`, like a ready-made split's, for the windows to color.

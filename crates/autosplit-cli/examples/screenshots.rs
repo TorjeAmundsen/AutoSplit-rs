@@ -14,7 +14,8 @@ use autosplit::gui::ui::{
     MessageWindow, SettingsWindow, SimilarityRow, SplitForm, SplitValues, TesterReading, TesterWindow,
 };
 use autosplit::gui::{
-    HOTKEY_ROWS, comparison_method_names, file_name_parts, name_parts_model, thumbnail, transparency_grid,
+    HOTKEY_ROWS, comparison_method_names, file_name_parts, name_parts_model, set_compare_choices, thumbnail,
+    transparency_grid,
 };
 use autosplit_core::preset::PresetSplit;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType, Rgb565Pixel};
@@ -441,8 +442,7 @@ Replace them?",
     maker.set_editing(true);
     let kinds: Vec<slint::SharedString> = ["Split", "Start Image", "Reset Image"].map(Into::into).into();
     maker.set_kinds(std::rc::Rc::new(slint::VecModel::from(kinds)).into());
-    let compares: Vec<slint::SharedString> = CompareBy::ALL.iter().map(|by| by.label().into()).collect();
-    maker.set_compares(std::rc::Rc::new(slint::VecModel::from(compares)).into());
+    set_compare_choices(&maker);
     let games: Vec<slint::SharedString> =
         ["The Legend of Zelda: Ocarina of Time", "New game..."].map(Into::into).into();
     maker.set_edit_games(std::rc::Rc::new(slint::VecModel::from(games)).into());
