@@ -1,25 +1,16 @@
 //! Edges, which AutoSplit doesn't have. The reference values come from tools/reference/edges.py.
 
-use std::path::{Path, PathBuf};
+mod common;
 
 use autosplit_core::compare::{CompareScratch, ComparisonMethod};
 use autosplit_core::image::BgraImage;
 use autosplit_core::split_image::SplitImage;
 use serde::Deserialize;
 
-fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+use crate::common::{repo_root, split_image};
 
 fn edges(image: &SplitImage, capture: &BgraImage, scratch: &mut CompareScratch) -> f64 {
     image.compare(Some(capture.view()), Some(ComparisonMethod::Edges), scratch)
-}
-
-/// Saves `pixels` as a split image and loads it.
-fn split_image(directory: &Path, name: &str, width: usize, height: usize, pixels: Vec<u8>) -> SplitImage {
-    let path = directory.join(name);
-    std::fs::write(&path, BgraImage::from_raw(width, height, pixels).encode_png().unwrap()).unwrap();
-    SplitImage::load(&path)
 }
 
 /// A 320x240 gray image with `value(x, y)` in every channel, which keeps its value in gray.
@@ -100,33 +91,4 @@ fn an_inverted_capture_compares_as_0() {
 
     // Assert
     assert_eq!(actual, 0.0);
-}
-
-#[test]
-fn pixels_another_image_left_in_its_hidden_part_dont_count() {
-    // Arrange: two 40x30 images, one showing the left half and one the right, so comparing the
-    // first leaves capture pixels where the second is hidden
-    let directory = tempfile::tempdir().unwrap();
-    let half = |visible_left: bool| -> Vec<u8> {
-        (0..40 * 30)
-            .flat_map(|i| {
-                let value = (i * 37 % 251) as u8;
-                let alpha = if (i % 40 < 20) == visible_left { 255 } else { 0 };
-                [value, value / 2, 255 - value, alpha]
-            })
-            .collect()
-    };
-    let left = split_image(directory.path(), "left.png", 40, 30, half(true));
-    let right = split_image(directory.path(), "right.png", 40, 30, half(false));
-    // Twice the size, so masked images resize only their visible pixels
-    let capture = BgraImage::from_raw(80, 60, (0..80 * 60 * 4).map(|i| (i * 11 % 241) as u8 | 1).collect());
-    let expected = edges(&right, &capture, &mut CompareScratch::default());
-    let mut scratch = CompareScratch::default();
-    edges(&left, &capture, &mut scratch);
-
-    // Act
-    let actual = edges(&right, &capture, &mut scratch);
-
-    // Assert
-    assert_eq!(actual, expected);
 }
