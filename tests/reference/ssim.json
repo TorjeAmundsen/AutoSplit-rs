@@ -1,0 +1,377 @@
+[
+ {
+  "split": "tests/fixtures/real/03_KakarikoDummy_(0.95)_[7]_{d}.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 1.0
+ },
+ {
+  "split": "tests/fixtures/real/05_Bottle_(0.93)_[35]_#1100#_{b}.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 1.0
+ },
+ {
+  "split": "tests/fixtures/real/06_DekuCSDummy_(0.94)_[6.5]_{d}.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 1.0
+ },
+ {
+  "split": "tests/fixtures/real/reset_(0.96)_[0.1].png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 1.0
+ },
+ {
+  "split": "tests/fixtures/real/start_auto_splitter_(0.96)_[10]_{b}.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 1.0
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_binary_1280x720_(0.9).png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.22603153899059972
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_partial_480x360.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.10700216406084215
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_16x16.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.08304774121263186
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_24x24.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.059047143357292005
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_40x40.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.12068742858479399
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_40x4.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.05085369401362658
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.04395659082493079
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.1114458569674723
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_960x540.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.14408842359942828
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgra_333x217.png",
+  "capture": "tests/fixtures/real/capture_001.png",
+  "ssim": 0.10945383012975562
+ },
+ {
+  "split": "tests/fixtures/real/03_KakarikoDummy_(0.95)_[7]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.17109036689953952
+ },
+ {
+  "split": "tests/fixtures/real/05_Bottle_(0.93)_[35]_#1100#_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.267148169467207
+ },
+ {
+  "split": "tests/fixtures/real/06_DekuCSDummy_(0.94)_[6.5]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.24352834840227372
+ },
+ {
+  "split": "tests/fixtures/real/reset_(0.96)_[0.1].png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.2300123779335535
+ },
+ {
+  "split": "tests/fixtures/real/start_auto_splitter_(0.96)_[10]_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.16828489915207004
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_binary_1280x720_(0.9).png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.7223717186402788
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_partial_480x360.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.24320567248921066
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_16x16.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.0
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_24x24.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.15154702539432297
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_40x40.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.15656244315857434
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_40x4.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.2759405108653507
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.0
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.26435774380643073
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_960x540.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.5783009556479207
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgra_333x217.png",
+  "capture": "tests/fixtures/synthetic/capture_alpha0_640x480.png",
+  "ssim": 0.3063457052210799
+ },
+ {
+  "split": "tests/fixtures/real/03_KakarikoDummy_(0.95)_[7]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.15492326708932508
+ },
+ {
+  "split": "tests/fixtures/real/05_Bottle_(0.93)_[35]_#1100#_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.16467646666667501
+ },
+ {
+  "split": "tests/fixtures/real/06_DekuCSDummy_(0.94)_[6.5]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.19992630065426123
+ },
+ {
+  "split": "tests/fixtures/real/reset_(0.96)_[0.1].png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.1574105823313397
+ },
+ {
+  "split": "tests/fixtures/real/start_auto_splitter_(0.96)_[10]_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.09168964043338755
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_binary_1280x720_(0.9).png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.9985356529255934
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_partial_480x360.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.256730753630085
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_16x16.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.07061727536171354
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_24x24.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.14545382242836172
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_40x40.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.2249492639522082
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_40x4.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.3772559440802421
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.0
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.27211393452878635
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_960x540.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.5949262148628106
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgra_333x217.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_1280x720.png",
+  "ssim": 0.3408478911457096
+ },
+ {
+  "split": "tests/fixtures/real/03_KakarikoDummy_(0.95)_[7]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.15737610015052006
+ },
+ {
+  "split": "tests/fixtures/real/05_Bottle_(0.93)_[35]_#1100#_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.3886199299991684
+ },
+ {
+  "split": "tests/fixtures/real/06_DekuCSDummy_(0.94)_[6.5]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.23353271756569954
+ },
+ {
+  "split": "tests/fixtures/real/reset_(0.96)_[0.1].png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.17098906353882368
+ },
+ {
+  "split": "tests/fixtures/real/start_auto_splitter_(0.96)_[10]_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.1582141981737114
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_binary_1280x720_(0.9).png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.684418460542396
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_partial_480x360.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.2622490343964669
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_16x16.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.058180271293840576
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_24x24.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.04133207011947666
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_40x40.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.06950862226161478
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_40x4.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.14582125856608805
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.0
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.2697697343249318
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_960x540.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.42666449468666284
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgra_333x217.png",
+  "capture": "tests/fixtures/synthetic/capture_bgra_200x150.png",
+  "ssim": 0.32323733818258565
+ },
+ {
+  "split": "tests/fixtures/real/03_KakarikoDummy_(0.95)_[7]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.9078232942151083
+ },
+ {
+  "split": "tests/fixtures/real/05_Bottle_(0.93)_[35]_#1100#_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.8495837118759416
+ },
+ {
+  "split": "tests/fixtures/real/06_DekuCSDummy_(0.94)_[6.5]_{d}.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.797872132092584
+ },
+ {
+  "split": "tests/fixtures/real/reset_(0.96)_[0.1].png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.8647801302181845
+ },
+ {
+  "split": "tests/fixtures/real/start_auto_splitter_(0.96)_[10]_{b}.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.803134114303725
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_binary_1280x720_(0.9).png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.17320159464493293
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_partial_480x360.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.09013581688970529
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_16x16.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.06643736904845517
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_24x24.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.056896571632158985
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_small_40x40.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.1079304875043801
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_40x4.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.0779171956434975
+ },
+ {
+  "split": "tests/fixtures/synthetic/mask_tiny_5x4.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.0
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_320x240.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.09332192438941293
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgr_960x540.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.11391762674343306
+ },
+ {
+  "split": "tests/fixtures/synthetic/opaque_bgra_333x217.png",
+  "capture": "tests/fixtures/synthetic/capture_noisy_001.png",
+  "ssim": 0.09120681366513203
+ }
+]

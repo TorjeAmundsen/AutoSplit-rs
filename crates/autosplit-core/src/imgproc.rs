@@ -794,13 +794,15 @@ impl LinearExactAxis {
     }
 }
 
-/// `cv::cvtColor(..., COLOR_BGR2GRAY)` for 8-bit, with 3 or 4 source channels.
-pub fn bgr_to_gray(src: &[u8], cn: usize, dst: &mut [u8]) {
+/// `cv::cvtColor(..., COLOR_BGRA2GRAY)` for 8-bit. Compiled for AVX2 and SSE4.1 as well, picked at
+/// runtime.
+#[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
+pub fn bgra_to_gray(src: &[u8], dst: &mut [u8]) {
     const SHIFT: u32 = 15;
     const BY: u32 = 3735;
     const GY: u32 = 19235;
     const RY: u32 = 9798;
-    for (pixel, out) in src.chunks_exact(cn).zip(dst.iter_mut()) {
+    for (pixel, out) in src.as_chunks::<4>().0.iter().zip(dst.iter_mut()) {
         let sum = pixel[0] as u32 * BY + pixel[1] as u32 * GY + pixel[2] as u32 * RY + (1 << (SHIFT - 1));
         *out = (sum >> SHIFT) as u8;
     }

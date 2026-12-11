@@ -75,9 +75,11 @@ export global SplitValues {
     in-out property <int> generation;
     in-out property <string> name;
     in-out property <int> kind;
-    // Where it is in CompareBy::ALL: 0 to 2 for a screenshot's method, 3 for a fade to a color
+    // Where it is in CompareBy::ALL, the Compare list
     in-out property <int> compare;
-    out property <bool> fade: compare == 3;
+    // Where Fade is in CompareBy::ALL, set from Rust with the Compare list
+    in property <int> fade-index: -1;
+    out property <bool> fade: compare == fade-index;
     // A fade split's color as typed, kept when it's switched to a screenshot and back
     in-out property <string> color;
     // Milliseconds
@@ -157,7 +159,7 @@ export component SplitFormPanel inherits VerticalLayout {
 
                 Tooltip {
                     Tip {
-                        text: "Compare by: a screenshot made into the split image with the mask, or a fade to a color, which splits on the frame the fade ends and not on a cut to the color. L2 Norm compares every pixel. Histograms compares the colors wherever they are, for a moving or rotating target. pHash compares the overall shape. The mask's transparent part is black in both images, so other screens score higher too. Check its threshold against them.";
+                        text: "Compare by: a screenshot made into the split image with the mask, or a fade to a color, which splits on the frame the fade ends and not on a cut to the color. L2 Norm compares every pixel. Histograms compares the colors wherever they are, for a moving or rotating target. SSIM compares the pattern of light and dark around each pixel. A matching screen scores lower than with L2 Norm, so set its threshold lower. pHash compares the overall shape. The mask's transparent part is black in both images, so other screens score higher too. Check its threshold against them.";
                     }
                 }
             }

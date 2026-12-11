@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 
 use autosplit_capture::{DeviceInfo, list_devices};
 use autosplit_core::commands::{Command, TimerLink};
+use autosplit_core::compare::ComparisonMethod;
 use autosplit_core::hotkeys::HotkeyAction;
 use autosplit_core::profile::UserProfile;
 use autosplit_core::split_folder::{MAX_GROUP_SIZE, user_files};
@@ -40,12 +41,13 @@ use self::document::{Document, folder_text, profile_on_open};
 use self::log::LogLines;
 use self::messages::{Answer, Message, MessageQueue};
 use self::placement::{Area, centered_over};
+use self::preset_form::CompareBy;
 use self::recorder::{PRIMARY, key_character, modifiers_held, pressed_key};
 use self::settings_form::SettingEdit;
 use self::ui::{
     AboutWindow, HotkeyRow, InfoCell, InlineMessage, InstructionsWindow, LibraryEntryWindow, LibraryWindow, LogWindow,
     MainWindow, MakerRow, MakerWindow, MessageWindow, NameKind, NamePart, Setting, SettingsWindow, SimilarityRow,
-    TesterWindow, WindowFocus,
+    SplitValues, TesterWindow, WindowFocus,
 };
 use self::view::{GuiView, Picture, Update};
 use crate::console::Console;
@@ -98,8 +100,9 @@ macro_rules! docs_url {
     };
 }
 
-/// Help > View Help and the settings' Tutorial button
+/// Help > View Help and F1
 const TUTORIAL_URL: &str = docs_url!("TUTORIAL.md");
+/// The settings' Manual button
 const IMAGE_SETTINGS_URL: &str = docs_url!("MANUAL.md#split-image-file-names");
 /// What to do once the profile is saved.
 type AfterSave = Box<dyn FnOnce(&Rc<Gui>)>;
@@ -348,6 +351,19 @@ fn with_gui(action: impl FnOnce(&Rc<Gui>) + Send + 'static) {
 /// A split image's file name in parts, for the windows to color by what each part does.
 pub fn file_name_parts(name: &str) -> ModelRc<NamePart> {
     name_parts_model(autosplit_core::filename::name_parts(name))
+}
+
+/// The settings' Default Comparison Method list: the comparison methods' names, in index order.
+pub fn comparison_method_names() -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from_iter(ComparisonMethod::ALL.map(|method| SharedString::from(method.name()))))
+}
+
+/// Fills Make Split Images' Compare list from `CompareBy::ALL` and tells the split form which
+/// choice is Fade, which shows the color fields.
+pub fn set_compare_choices(maker: &MakerWindow) {
+    let labels: Vec<SharedString> = CompareBy::ALL.iter().map(|by| by.label().into()).collect();
+    maker.set_compares(ModelRc::new(VecModel::from(labels)));
+    maker.global::<SplitValues>().set_fade_index(CompareBy::Fade.index() as i32);
 }
 
 /// A file name's `parts`, like a ready-made split's, for the windows to color.
@@ -627,6 +643,7 @@ pub fn run(options: Options) -> Result<(), Error> {
         .into(),
     );
     windows.settings.set_hotkeys(ModelRc::from(gui.hotkeys.clone()));
+    windows.settings.set_comparison_methods(comparison_method_names());
     windows.main.set_group_rows(ModelRc::from(gui.group_rows.clone()));
     windows.main.set_current_tiles(ModelRc::from(gui.current_tiles.clone()));
     windows.tester.set_info(ModelRc::from(gui.tester_info.clone()));
@@ -1387,7 +1404,7 @@ impl Gui {
         settings.set_screenshot_on_skip(on(Command::Skip));
         settings.set_screenshot_on_undo(on(Command::Undo));
         settings.set_screenshot_on_pause(on(Command::Pause));
-        settings.set_default_comparison_method(profile.default_comparison_method.clamp(0, 2) as i32);
+        settings.set_default_comparison_method(shown.comparison_method_index);
         settings.set_default_similarity_threshold(profile.default_similarity_threshold as f32);
         settings.set_default_delay_time(profile.default_delay_time as f32);
         settings.set_default_pause_time(profile.default_pause_time as f32);

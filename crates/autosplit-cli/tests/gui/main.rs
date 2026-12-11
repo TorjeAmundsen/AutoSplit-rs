@@ -21,7 +21,7 @@ use autosplit::gui::placement::{Area, beside, centered_over};
 use autosplit::gui::recorder::key_code;
 use autosplit::gui::settings_form::{SettingEdit, Shown, apply, pick_default_device};
 use autosplit::gui::view::{KeptFrames, Picture, Pixels, TesterUpdate, Update};
-use autosplit::gui::{THUMB_SIZE, thumbnail};
+use autosplit::gui::{THUMB_SIZE, comparison_method_names, thumbnail};
 use autosplit_capture::DeviceInfo;
 use autosplit_core::commands::{Command, TimerLink};
 use autosplit_core::preset::{LoadedPreset, Preset};
@@ -516,6 +516,27 @@ fn timer_connection_index(connection: TimerConnection) -> i32 {
 
     // Act, with the expected value checked by test_case
     Shown::new(&profile, &[], false, TimerLink::from(connection)).timer_connection
+}
+
+#[test]
+fn default_comparison_method_list_names_every_method_in_index_order() {
+    use slint::Model;
+
+    // Act
+    let names: Vec<String> = comparison_method_names().iter().map(|name| name.to_string()).collect();
+
+    // Assert
+    assert_eq!(names, ["L2 Norm", "Histograms", "pHash", "SSIM"]);
+}
+
+#[test_case(3 => 3; "ssim")]
+#[test_case(7 => -1; "an index that names no method")]
+fn default_comparison_method_index(method: i64) -> i32 {
+    // Arrange
+    let profile = UserProfile { default_comparison_method: method, ..UserProfile::default() };
+
+    // Act, with the expected value checked by test_case
+    Shown::new(&profile, &[], false, TimerLink::Hotkeys).comparison_method_index
 }
 
 #[test]

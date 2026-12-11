@@ -21,5 +21,6 @@ pub mod profile;
 pub mod runner;
 pub mod split_folder;
 pub mod split_image;
+mod ssim;
 pub mod tester;
 pub mod text;
