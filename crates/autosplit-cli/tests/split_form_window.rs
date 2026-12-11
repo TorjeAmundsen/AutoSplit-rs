@@ -36,7 +36,7 @@ fn only_the_fade_choice_shows_the_fade_fields() {
 
     // Act
     let fade = shows_fade(CompareBy::Fade);
-    let last_method = shows_fade(CompareBy::Screenshot(ComparisonMethod::Ssim));
+    let last_method = shows_fade(CompareBy::Screenshot(ComparisonMethod::Edges));
 
     // Assert
     assert_eq!((fade, last_method), (true, false));

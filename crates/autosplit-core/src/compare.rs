@@ -1,5 +1,5 @@
 //! The image comparison methods. L2 Norm, Histograms and pHash match AutoSplit's `compare.py`,
-//! SSIM is in `ssim.rs`.
+//! SSIM is in `ssim.rs` and Edges in `edges.rs`.
 //!
 //! They compare a split image with a capture already resized to the split image's size,
 //! using the split image's mask when it has transparency.
@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use multiversion::multiversion;
 use serde::{Deserialize, Serialize};
 
+use crate::edges::{self, EdgesScratch, EdgesSource};
 use crate::image::BgraImage;
 use crate::imgproc::{self, ResizeBuffers};
 use crate::ssim::{self, SsimScratch, SsimSource};
@@ -32,19 +33,22 @@ pub enum ComparisonMethod {
     PHash,
     /// Not in AutoSplit, which compares `^3^` images with its dummy method.
     Ssim,
+    /// Not in AutoSplit, which compares `^4^` images with its dummy method.
+    Edges,
 }
 
 impl ComparisonMethod {
-    pub const ALL: [ComparisonMethod; 4] = [Self::L2Norm, Self::Histograms, Self::PHash, Self::Ssim];
+    pub const ALL: [ComparisonMethod; 5] = [Self::L2Norm, Self::Histograms, Self::PHash, Self::Ssim, Self::Edges];
 
     /// `None` for indexes that name no method. Those compare as 0, like AutoSplit's dummy
-    /// comparison, which AutoSplit also uses for SSIM's 3.
+    /// comparison, which AutoSplit also uses for SSIM's 3 and Edges' 4.
     pub fn from_index(index: i64) -> Option<Self> {
         match index {
             0 => Some(Self::L2Norm),
             1 => Some(Self::Histograms),
             2 => Some(Self::PHash),
             3 => Some(Self::Ssim),
+            4 => Some(Self::Edges),
             _ => None,
         }
     }
@@ -56,6 +60,7 @@ impl ComparisonMethod {
             Self::Histograms => "Histograms",
             Self::PHash => "pHash",
             Self::Ssim => "SSIM",
+            Self::Edges => "Edges",
         }
     }
 
@@ -65,6 +70,7 @@ impl ComparisonMethod {
             Self::Histograms => 1,
             Self::PHash => 2,
             Self::Ssim => 3,
+            Self::Edges => 4,
         }
     }
 }
@@ -106,7 +112,7 @@ impl Mask {
     }
 }
 
-/// What the histogram, pHash and SSIM methods compute from the split image. It never changes, so
+/// What the histogram, pHash, SSIM and Edges methods compute from the split image. It never changes, so
 /// it's computed once instead of on every frame.
 #[derive(Clone, Debug)]
 pub struct SourceFeatures {
@@ -115,6 +121,8 @@ pub struct SourceFeatures {
     /// Made by the first SSIM comparison, since it takes a few bytes for every pixel and most
     /// images never compare by SSIM. Boxed, so images that don't aren't bigger for it either.
     ssim: OnceLock<Box<SsimSource>>,
+    /// Made by the first Edges comparison, for the same reasons.
+    edges: OnceLock<Box<EdgesSource>>,
 }
 
 impl SourceFeatures {
@@ -124,6 +132,7 @@ impl SourceFeatures {
             histogram: Box::new(normalized_histogram(source, mask)),
             phash: phash_of(source, mask, &mut scratch.masked, &mut scratch.resize),
             ssim: OnceLock::new(),
+            edges: OnceLock::new(),
         }
     }
 }
@@ -138,6 +147,7 @@ pub struct CompareScratch {
     pub(crate) resized_visible: BgraImage,
     pub(crate) masked: Vec<u8>,
     pub(crate) ssim: SsimScratch,
+    pub(crate) edges: EdgesScratch,
     /// Size `resized` holds for the current frame, so a split image and the reset image of the
     /// same size share one resize.
     pub(crate) resized_for_frame: Option<(usize, usize)>,
@@ -166,7 +176,7 @@ pub(crate) fn compare_resized(
     features: &SourceFeatures,
     resized_capture: &BgraImage,
     mask: Option<&Mask>,
-    (masked, resize, ssim): (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch),
+    (masked, resize, ssim, edges): (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch, &mut EdgesScratch),
 ) -> f64 {
     match method {
         ComparisonMethod::L2Norm => compare_l2_norm(source, resized_capture, mask),
@@ -182,6 +192,11 @@ pub(crate) fn compare_resized(
         ComparisonMethod::Ssim => {
             let features = features.ssim.get_or_init(|| Box::new(SsimSource::new(source, mask)));
             ssim::similarity(features, resized_capture, mask, ssim).max(0.0)
+        }
+        // Below 0 means the edges face the other way, like in an inverted image
+        ComparisonMethod::Edges => {
+            let features = features.edges.get_or_init(|| Box::new(EdgesSource::new(source, mask)));
+            edges::similarity(features, resized_capture, mask, edges).max(0.0)
         }
     }
 }

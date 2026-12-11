@@ -526,10 +526,10 @@ fn default_comparison_method_list_names_every_method_in_index_order() {
     let names: Vec<String> = comparison_method_names().iter().map(|name| name.to_string()).collect();
 
     // Assert
-    assert_eq!(names, ["L2 Norm", "Histograms", "pHash", "SSIM"]);
+    assert_eq!(names, ["L2 Norm", "Histograms", "pHash", "SSIM", "Edges"]);
 }
 
-#[test_case(3 => 3; "ssim")]
+#[test_case(4 => 4; "edges, the last method")]
 #[test_case(7 => -1; "an index that names no method")]
 fn default_comparison_method_index(method: i64) -> i32 {
     // Arrange

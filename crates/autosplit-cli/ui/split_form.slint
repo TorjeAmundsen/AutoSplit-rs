@@ -159,7 +159,7 @@ export component SplitFormPanel inherits VerticalLayout {
 
                 Tooltip {
                     Tip {
-                        text: "Compare by: a screenshot made into the split image with the mask, or a fade to a color, which splits on the frame the fade ends and not on a cut to the color. L2 Norm compares every pixel. Histograms compares the colors wherever they are, for a moving or rotating target. SSIM compares the pattern of light and dark around each pixel. A matching screen scores lower than with L2 Norm, so set its threshold lower. pHash compares the overall shape. The mask's transparent part is black in both images, so other screens score higher too. Check its threshold against them.";
+                        text: "Compare by: a screenshot made into the split image with the mask, or a fade to a color, which splits on the frame the fade ends and not on a cut to the color. L2 Norm compares every pixel. Histograms compares the colors wherever they are, for a moving or rotating target. SSIM compares the pattern of light and dark around each pixel. A matching screen scores lower than with L2 Norm, so set its threshold lower. Edges compares where the edges are and which way they face, not their brightness or color, so a feed with its colors or levels off still matches. pHash compares the overall shape. The mask's transparent part is black in both images, so other screens score higher too. Check its threshold against them.";
                     }
                 }
             }

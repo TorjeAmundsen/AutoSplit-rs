@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::compare::{self, CompareScratch, ComparisonMethod, Mask, SourceFeatures};
+use crate::edges::EdgesScratch;
 use crate::fade::{self, FadeComparison};
 use crate::filename::{
     self, BELOW_FLAG, DEFAULT_FADE_TIME, DUMMY_FLAG, FADE_FLAG, FilenameWarning, PAUSE_FLAG, RESET_KEYWORD,
@@ -280,7 +281,11 @@ impl SplitImage {
         &self,
         capture: Option<BgraView>,
         scratch: &mut CompareScratch,
-        compare: impl FnOnce(&BgraImage, Option<&Mask>, (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch)) -> T,
+        compare: impl FnOnce(
+            &BgraImage,
+            Option<&Mask>,
+            (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch, &mut EdgesScratch),
+        ) -> T,
     ) -> T {
         let Some(capture) = capture.filter(|capture| !capture.is_empty()) else {
             return T::default();
@@ -289,8 +294,17 @@ impl SplitImage {
             return T::default();
         };
         let size = (pixels.width(), pixels.height());
-        let CompareScratch { resize, resized, resized_visible, masked, ssim, resized_for_frame, frame_active, .. } =
-            scratch;
+        let CompareScratch {
+            resize,
+            resized,
+            resized_visible,
+            masked,
+            ssim,
+            edges,
+            resized_for_frame,
+            frame_active,
+            ..
+        } = scratch;
         let resized_capture = match mask {
             _ if *resized_for_frame == Some(size) => &*resized,
             // The comparisons only read the visible pixels
@@ -306,7 +320,7 @@ impl SplitImage {
                 &*resized
             }
         };
-        compare(resized_capture, mask.as_ref(), (masked, resize, ssim))
+        compare(resized_capture, mask.as_ref(), (masked, resize, ssim, edges))
     }
 }
 

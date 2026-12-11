@@ -4,6 +4,7 @@
 pub mod auto_controlled;
 pub mod commands;
 pub mod compare;
+mod edges;
 pub mod fade;
 pub mod filename;
 pub mod hotkeys;
