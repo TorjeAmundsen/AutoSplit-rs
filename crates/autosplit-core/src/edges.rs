@@ -43,7 +43,7 @@ static KERNEL: LazyLock<[f32; TAPS]> = LazyLock::new(|| {
 /// The split image's part, made on its first Edges comparison.
 #[derive(Clone, Debug)]
 pub(crate) struct EdgesSource {
-    /// `None` when no pixel is scored.
+    /// `None` when no pixel is scored or the split image has no edges.
     scored: Option<Scored>,
 }
 
@@ -104,7 +104,11 @@ impl EdgesSource {
                 *down *= flag;
             }
         }
-        let energy = across.iter().zip(&down).map(|(&x, &y)| x as f64 * x as f64 + y as f64 * y as f64).sum();
+        let energy: f64 = across.iter().zip(&down).map(|(&x, &y)| x as f64 * x as f64 + y as f64 * y as f64).sum();
+        // Without edges it compares as 0 with any capture, so frames skip the capture's blur
+        if energy < FLAT {
+            return Self { scored: None };
+        }
         Self {
             scored: Some(Scored {
                 rows,
@@ -206,7 +210,7 @@ pub(crate) fn similarity(
         product += row_product as f64;
         capture_energy += row_energy as f64;
     }
-    if *energy < FLAT || capture_energy < FLAT {
+    if capture_energy < FLAT {
         return 0.0;
     }
     product / (energy * capture_energy).sqrt()
