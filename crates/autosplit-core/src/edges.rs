@@ -73,30 +73,23 @@ impl EdgesSource {
             return Self { scored: None };
         };
         let mut scratch = EdgesScratch::default();
-        let (area_rows, area_columns) = (rows.start - 1..rows.end + 1, columns.start - 1..columns.end + 1);
-        let EdgesScratch { row, blurred_across, blurred, .. } = &mut scratch;
-        blur(
-            (width, height),
-            (area_rows, area_columns),
-            |y, span, out| match mask {
-                Some(mask) => {
-                    let visible = &mask[y * width + span.start..y * width + span.end];
-                    out.iter_mut().zip(visible).for_each(|(out, &visible)| *out = (visible != 0) as u8 as f32);
-                }
-                None => out.fill(1.0),
-            },
-            None,
-            (row, blurred_across, blurred),
-        );
+        let visibility = |y: usize, span: Range<usize>, out: &mut [f32]| match mask {
+            Some(mask) => {
+                let visible = &mask[y * width + span.start..y * width + span.end];
+                out.iter_mut().zip(visible).for_each(|(out, &visible)| *out = (visible != 0) as u8 as f32);
+            }
+            None => out.fill(1.0),
+        };
+        blur(width, height, &rows, &columns, visibility, None, &mut scratch.blur);
         let inverse_weight: Box<[f32]> =
-            blurred.iter().map(|&weight| if weight > 0.0 { 1.0 / weight } else { 0.0 }).collect();
+            scratch.blur.out.iter().map(|&weight| if weight > 0.0 { 1.0 / weight } else { 0.0 }).collect();
 
-        blur_capture(source, mask, (&rows, &columns), &inverse_weight, &mut scratch);
+        blur_capture(source, mask, &rows, &columns, &inverse_weight, &mut scratch);
         let len = columns.len();
         let (mut across, mut down) = (vec![0.0; rows.len() * len], vec![0.0; rows.len() * len]);
         for i in 0..rows.len() {
             let span = i * len..(i + 1) * len;
-            gradient_row(&scratch.blurred, len + 2, i, &mut across[span.clone()], &mut down[span]);
+            gradient_row(&scratch.blur.out, i, &mut across[span.clone()], &mut down[span]);
         }
         if let Some(flags) = &flags {
             for ((across, down), &flag) in across.iter_mut().zip(&mut down).zip(flags.iter()) {
@@ -171,15 +164,21 @@ fn scored_box(width: usize, height: usize, mask: Option<&[u8]>) -> Option<Scored
 pub(crate) struct EdgesScratch {
     /// One row of the capture in gray.
     gray: Vec<u8>,
-    /// One row to blur across, with the kernel's radius more on each side.
-    row: Vec<f32>,
-    /// The rows blurred across, with the kernel's radius more above and below.
-    blurred_across: Vec<f32>,
-    /// The blur, for the box of scored pixels grown by one on every side.
-    blurred: Vec<f32>,
+    blur: BlurBuffers,
     /// One row of the capture's gradient across and down.
     across: Vec<f32>,
     down: Vec<f32>,
+}
+
+/// Working memory for [`blur`].
+#[derive(Default)]
+struct BlurBuffers {
+    /// One row to blur across, with the kernel's radius more on each side.
+    row: Vec<f32>,
+    /// The rows blurred across, with the kernel's radius more above and below.
+    across: Vec<f32>,
+    /// The blur, for the box of scored pixels grown by one on every side.
+    out: Vec<f32>,
 }
 
 /// Edges similarity of the split image and `capture`, which has its size. Between -1 and 1.
@@ -193,14 +192,14 @@ pub(crate) fn similarity(
         return 0.0;
     };
     let Scored { rows, columns, inverse_weight, across, down, flags, energy } = scored;
-    blur_capture(capture, mask.map(Mask::bytes), (rows, columns), inverse_weight, scratch);
+    blur_capture(capture, mask.map(Mask::bytes), rows, columns, inverse_weight, scratch);
     let len = columns.len();
-    let EdgesScratch { blurred, across: capture_across, down: capture_down, .. } = scratch;
+    let EdgesScratch { blur, across: capture_across, down: capture_down, .. } = scratch;
     capture_across.resize(len, 0.0);
     capture_down.resize(len, 0.0);
     let (mut product, mut capture_energy) = (0.0, 0.0);
     for i in 0..rows.len() {
-        gradient_row(blurred, len + 2, i, capture_across, capture_down);
+        gradient_row(&blur.out, i, capture_across, capture_down);
         let span = i * len..(i + 1) * len;
         let (row_product, row_energy) = sums_row(
             [&across[span.clone()], &down[span.clone()]],
@@ -217,49 +216,50 @@ pub(crate) fn similarity(
 }
 
 /// Blurs `image` in gray, with hidden pixels missing, over the box `rows` x `columns` grown by
-/// one on every side, into `scratch.blurred`.
+/// one on every side, into `scratch.blur.out`.
 fn blur_capture(
     image: &BgraImage,
     mask: Option<&[u8]>,
-    (rows, columns): (&Range<usize>, &Range<usize>),
+    rows: &Range<usize>,
+    columns: &Range<usize>,
     inverse_weight: &[f32],
     scratch: &mut EdgesScratch,
 ) {
     let (width, height) = (image.width(), image.height());
-    let EdgesScratch { gray, row, blurred_across, blurred, .. } = scratch;
+    let EdgesScratch { gray, blur: buffers, .. } = scratch;
     gray.resize(columns.len() + 2 + 2 * RADIUS, 0);
     let data = image.data();
-    blur(
-        (width, height),
-        (rows.start - 1..rows.end + 1, columns.start - 1..columns.end + 1),
-        |y, span, out| {
-            let pixels = y * width + span.start..y * width + span.end;
-            let gray = &mut gray[..span.len()];
-            imgproc::bgra_to_gray(&data[pixels.start * 4..pixels.end * 4], gray);
-            match mask {
-                Some(mask) => {
-                    for ((out, &value), &visible) in out.iter_mut().zip(&*gray).zip(&mask[pixels]) {
-                        *out = if visible != 0 { value as f32 } else { 0.0 };
-                    }
+    let fill = |y: usize, span: Range<usize>, out: &mut [f32]| {
+        let pixels = y * width + span.start..y * width + span.end;
+        let gray = &mut gray[..span.len()];
+        imgproc::bgra_to_gray(&data[pixels.start * 4..pixels.end * 4], gray);
+        match mask {
+            Some(mask) => {
+                for ((out, &value), &visible) in out.iter_mut().zip(&*gray).zip(&mask[pixels]) {
+                    *out = if visible != 0 { value as f32 } else { 0.0 };
                 }
-                None => out.iter_mut().zip(&*gray).for_each(|(out, &value)| *out = value as f32),
             }
-        },
-        Some(inverse_weight),
-        (row, blurred_across, blurred),
-    );
+            None => out.iter_mut().zip(&*gray).for_each(|(out, &value)| *out = value as f32),
+        }
+    };
+    blur(width, height, rows, columns, fill, Some(inverse_weight), buffers);
 }
 
-/// Blurs the box `rows` x `columns` of an image of `width` x `height` into `out`, row by row,
-/// times `inverse_weight` when given. `fill(y, span, out)` writes row `y`'s values for the columns
-/// in `span`. Everything outside the image is 0.
+/// Blurs an image of `width` x `height` over the box `rows` x `columns` grown by one on every
+/// side, which Sobel reads, into `buffers.out`, times `inverse_weight` when given.
+/// `fill(y, span, out)` writes row `y`'s values for the columns in `span`. Everything outside the
+/// image is 0.
 fn blur(
-    (width, height): (usize, usize),
-    (rows, columns): (Range<usize>, Range<usize>),
+    width: usize,
+    height: usize,
+    rows: &Range<usize>,
+    columns: &Range<usize>,
     mut fill: impl FnMut(usize, Range<usize>, &mut [f32]),
     inverse_weight: Option<&[f32]>,
-    (row, blurred_across, out): (&mut Vec<f32>, &mut Vec<f32>, &mut Vec<f32>),
+    buffers: &mut BlurBuffers,
 ) {
+    let (rows, columns) = (rows.start - 1..rows.end + 1, columns.start - 1..columns.end + 1);
+    let BlurBuffers { row, across: blurred_across, out } = buffers;
     let len = columns.len();
     let first = columns.start as isize - RADIUS as isize;
     let inside = first.max(0) as usize..(columns.end + RADIUS).min(width);
@@ -285,7 +285,8 @@ fn blur(
     }
 }
 
-/// Compiled for AVX2 and SSE4.1 as well, picked at runtime.
+/// Blurs `row`, which has the kernel's radius more on each side, across into `out`. Compiled for
+/// AVX2 and SSE4.1 as well, picked at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
 fn blur_across(kernel: &[f32; TAPS], row: &[f32], out: &mut [f32]) {
     let len = out.len();
@@ -317,12 +318,13 @@ fn blur_down(kernel: &[f32; TAPS], rows: &[f32], inverse_weight: Option<&[f32]>,
     }
 }
 
-/// Sobel's gradient across and down for row `i` of the scored box, from `blurred`, whose rows are
-/// `stride` long and start one row and one column before the box. Compiled for AVX2 and SSE4.1
-/// as well, picked at runtime.
+/// Sobel's gradient across and down for row `i` of the scored box, from `blurred`, which is the
+/// box grown by one on every side, so its rows are two longer than `across`. Compiled for AVX2
+/// and SSE4.1 as well, picked at runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
-fn gradient_row(blurred: &[f32], stride: usize, i: usize, across: &mut [f32], down: &mut [f32]) {
+fn gradient_row(blurred: &[f32], i: usize, across: &mut [f32], down: &mut [f32]) {
     let len = across.len();
+    let stride = len + 2;
     let [top, middle, bottom] = [i, i + 1, i + 2].map(|row| &blurred[row * stride..row * stride + len + 2]);
     let down = &mut down[..len];
     for x in 0..len {

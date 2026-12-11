@@ -121,13 +121,14 @@ pub struct SourceFeatures {
     /// Made by the first SSIM comparison, since it takes a few bytes for every pixel and most
     /// images never compare by SSIM. Boxed, so images that don't aren't bigger for it either.
     ssim: OnceLock<Box<SsimSource>>,
-    /// Made by the first Edges comparison, for the same reasons.
+    /// Made by the first Edges comparison, for the same reasons. It takes more: 12 to 16 bytes
+    /// for every pixel around the visible part.
     edges: OnceLock<Box<EdgesSource>>,
 }
 
 impl SourceFeatures {
     pub(crate) fn new(source: &BgraImage, mask: Option<&Mask>) -> Self {
-        let mut scratch = CompareScratch::default();
+        let mut scratch = MethodScratch::default();
         Self {
             histogram: Box::new(normalized_histogram(source, mask)),
             phash: phash_of(source, mask, &mut scratch.masked, &mut scratch.resize),
@@ -140,14 +141,11 @@ impl SourceFeatures {
 /// Working memory for comparisons, kept between frames so they don't allocate.
 #[derive(Default)]
 pub struct CompareScratch {
-    pub(crate) resize: ResizeBuffers,
     /// The capture resized to a split image's full size.
     pub(crate) resized: BgraImage,
     /// The capture resized for a masked image, with only its visible pixels filled in.
     pub(crate) resized_visible: BgraImage,
-    pub(crate) masked: Vec<u8>,
-    pub(crate) ssim: SsimScratch,
-    pub(crate) edges: EdgesScratch,
+    pub(crate) methods: MethodScratch,
     /// Size `resized` holds for the current frame, so a split image and the reset image of the
     /// same size share one resize.
     pub(crate) resized_for_frame: Option<(usize, usize)>,
@@ -169,6 +167,16 @@ impl CompareScratch {
     }
 }
 
+/// The comparison methods' own working memory, apart from the resized capture they compare.
+#[derive(Default)]
+pub(crate) struct MethodScratch {
+    /// Also resizes the capture before the methods run.
+    pub(crate) resize: ResizeBuffers,
+    masked: Vec<u8>,
+    ssim: SsimScratch,
+    edges: EdgesScratch,
+}
+
 /// Compares `source` with `resized_capture`, which has `source`'s size.
 pub(crate) fn compare_resized(
     method: ComparisonMethod,
@@ -176,8 +184,9 @@ pub(crate) fn compare_resized(
     features: &SourceFeatures,
     resized_capture: &BgraImage,
     mask: Option<&Mask>,
-    (masked, resize, ssim, edges): (&mut Vec<u8>, &mut ResizeBuffers, &mut SsimScratch, &mut EdgesScratch),
+    scratch: &mut MethodScratch,
 ) -> f64 {
+    let MethodScratch { resize, masked, ssim, edges } = scratch;
     match method {
         ComparisonMethod::L2Norm => compare_l2_norm(source, resized_capture, mask),
         ComparisonMethod::Histograms => {
