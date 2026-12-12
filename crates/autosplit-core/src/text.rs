@@ -328,8 +328,8 @@ pub fn trigger_caption(tester: &Tester, trigger: &Trigger) -> String {
 }
 
 /// What the Live Tester is waiting for. With several images, it says which one, numbered from 1
-/// like the rows of their similarities.
-pub fn tester_status(tester: &Tester) -> String {
+/// like the rows of their similarities. `can_group` is whether Test Its Group can be turned on.
+pub fn tester_status(tester: &Tester, can_group: bool) -> String {
     if tester.grouped() {
         return group_status(tester);
     }
@@ -340,7 +340,12 @@ pub fn tester_status(tester: &Tester) -> String {
         } else {
             "Below the threshold, so it wouldn't block"
         };
-        return format!("{would} the other images of its split now. Turn on Test Its Group to test it with them.");
+        let then = if can_group {
+            "Turn on Test Its Group to test it with them."
+        } else {
+            "There are no other images with its number to test it with."
+        };
+        return format!("{would} the other images of its split now. {then}");
     }
     match tester.phase() {
         Phase::Waiting if tester.image().is_fade() && at_threshold => {

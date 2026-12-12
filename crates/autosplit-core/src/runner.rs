@@ -642,8 +642,8 @@ impl Runner {
             self.group_of.push(self.groups.len() - 1);
             // A group only counts as a dummy for skip and undo when every image in it that can
             // act is one
-            let acting = self.plan_images(i).iter().filter(|image| !image.is_exclusion());
-            if !acting.clone().all(SplitImage::is_dummy) && i < self.plan.len() - 1 {
+            let mut acting = self.plan_images(i).iter().filter(|image| !image.is_exclusion());
+            if !acting.all(SplitImage::is_dummy) && i < self.plan.len() - 1 {
                 self.groups.push(Vec::new());
             }
         }

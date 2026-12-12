@@ -265,7 +265,7 @@ fn captions_say_what_each_kept_frame_is() {
 
     // Assert
     assert_eq!(
-        (harness.captions(), tester_status(&harness.tester)),
+        (harness.captions(), tester_status(&harness.tester, true)),
         (
             vec!["Reached: 1.000".to_owned(), "Dropped below: 0.292".to_owned(), "Split +300 ms: 0.292".to_owned()],
             "Done: this is where it splits. Press Start Over to watch for the next match.".to_owned()
@@ -391,13 +391,13 @@ fn status_says_why_a_cut_to_a_fade_image_s_color_does_nothing() {
 
     // Act
     harness.feed(Some(RED), SECOND);
-    let after_cut = tester_status(&harness.tester);
+    let after_cut = tester_status(&harness.tester, true);
     harness.feed(Some(BLUE), SECOND);
     for step in 1..=20_u8 {
         let red = (255 * u32::from(step) / 20) as u8;
         harness.feed(Some([255 - red, 0, red]), Duration::from_millis(50));
     }
-    let after_fade = tester_status(&harness.tester);
+    let after_fade = tester_status(&harness.tester, true);
 
     // Assert
     assert_eq!(
@@ -515,7 +515,7 @@ fn group_acts_on_an_earlier_image_while_a_below_image_waits_to_drop() {
 
     // Assert
     assert_eq!(
-        (harness.captions(), tester_status(&harness.tester)),
+        (harness.captions(), tester_status(&harness.tester, true)),
         (
             vec!["Image 2, Reached: 1.000".to_owned(), "Image 1, Split: 1.000".to_owned()],
             "Done: image 1 matched first, this is where it splits. Press Start Over to watch for the next match."
@@ -533,7 +533,7 @@ fn group_status_says_which_image_waits_for_its_delay() {
     harness.feed(Some(RED), ms(100));
 
     // Assert
-    assert_eq!(tester_status(&harness.tester), "Image 2 matched first. Waiting for its 500 ms delay.");
+    assert_eq!(tester_status(&harness.tester, true), "Image 2 matched first. Waiting for its 500 ms delay.");
 }
 
 #[test]
@@ -565,7 +565,7 @@ fn group_status_says_which_fade_image_a_cut_left_waiting() {
 
     // Assert
     assert_eq!(
-        tester_status(&harness.tester),
+        tester_status(&harness.tester, true),
         "Image 2 is at the threshold, but it didn't fade there, like after a cut. Waiting for an image to reach its threshold."
     );
 }
@@ -580,7 +580,7 @@ fn group_status_says_which_exclusion_image_blocks_a_match() {
 
     // Act
     harness.feed(Some(RED), ms(100));
-    let blocked = (tester_status(&harness.tester), harness.tester.phase());
+    let blocked = (tester_status(&harness.tester, true), harness.tester.phase());
     harness.feed(Some(DARK_RED), ms(20));
 
     // Assert
@@ -598,6 +598,22 @@ fn group_status_says_which_exclusion_image_blocks_a_match() {
 }
 
 #[test]
+fn exclusion_image_without_a_group_doesnt_say_to_turn_on_test_its_group() {
+    // Arrange
+    let mut harness = Harness::new("1_{x}.png");
+
+    // Act
+    harness.feed(Some(RED), SECOND);
+
+    // Assert
+    assert_eq!(
+        tester_status(&harness.tester, false),
+        "At the threshold, so it would block the other images of its split now. There are no other images with \
+         its number to test it with."
+    );
+}
+
+#[test]
 fn exclusion_image_alone_never_acts_and_says_whether_it_would_block() {
     // Arrange
     let mut harness = Harness::new("1_{x}.png");
@@ -607,7 +623,7 @@ fn exclusion_image_alone_never_acts_and_says_whether_it_would_block() {
 
     // Assert
     assert_eq!(
-        (harness.kept(), tester_status(&harness.tester), harness.info()),
+        (harness.kept(), tester_status(&harness.tester, true), harness.info()),
         (
             vec![],
             "At the threshold, so it would block the other images of its split now. Turn on Test Its Group to test it with them."

@@ -98,11 +98,11 @@ pub enum ValidationError {
     )]
     ExclusionNeedsGrouping(String),
     #[error(
-        "The split images that start with the number {0} are all exclusion images, with {{x}}. A split needs an image without it, which the exclusion images block."
+        "The split images that start with the number {0} are all exclusion images, with {{x}}. A split needs an image without it, which the exclusion images block. Remove {{x}} from one, or add an image with that number without it."
     )]
     OnlyExclusionImages(String),
     #[error(
-        "The images with the keyword '{0}' are all exclusion images, with {{x}}. One needs to be without it, which the exclusion images block."
+        "The images with the keyword '{0}' are all exclusion images, with {{x}}. One needs to be without it, which the exclusion images block. Remove {{x}} from one, or add an image with that keyword without it."
     )]
     OnlyExclusionKeywordImages(&'static str),
     #[error(
@@ -207,8 +207,10 @@ fn validate(mut set: SplitSet, context: &ValidationContext) -> Result<SplitSet, 
     if let Some(error) = set.start.iter().chain(&set.reset).find_map(SplitImage::load_error) {
         return Err(ValidationError::InvalidImage(error.clone()));
     }
-    let all = set.start.iter().chain(&set.reset).chain(&set.splits);
-    if let Some(image) = all.filter(|image| image.is_exclusion()).find(|_| !context.group_split_images) {
+    let mut all = set.start.iter().chain(&set.reset).chain(&set.splits);
+    if !context.group_split_images
+        && let Some(image) = all.find(|image| image.is_exclusion())
+    {
         return Err(ValidationError::ExclusionNeedsGrouping(image.display_name()));
     }
     for (images, keyword) in [(&mut set.start, START_KEYWORD), (&mut set.reset, RESET_KEYWORD)] {

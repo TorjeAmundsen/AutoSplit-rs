@@ -603,13 +603,14 @@ fn group_problems(preset: &Preset) -> Vec<(usize, Field, String)> {
             problems.push((index, Field::Group, message));
         }
         // It blocks the images compared together with it, so one of them has to be able to act
-        let mut together = preset.group(index);
-        let all_exclusion = if split.is_keyword() {
-            preset.splits.iter().filter(|other| other.name == split.name).all(|other| other.exclude)
-        } else {
-            together.all(|other| preset.splits[other].exclude)
+        let all_exclusion = || {
+            if split.is_keyword() {
+                preset.splits.iter().filter(|other| other.name == split.name).all(|other| other.exclude)
+            } else {
+                preset.group(index).all(|other| preset.splits[other].exclude)
+            }
         };
-        if split.exclude && all_exclusion {
+        if split.exclude && all_exclusion() {
             let message = if split.is_keyword() {
                 format!(
                     "Every {} image is an exclusion image, so none can act. Untick Exclusion image on one.",

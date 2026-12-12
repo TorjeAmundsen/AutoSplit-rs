@@ -382,7 +382,7 @@ impl GuiView {
             path: image.path.display().to_string(),
             info: tester_info(tester),
             ignored: tester_ignored(tester),
-            status: tester_status(tester),
+            status: tester_status(tester, snapshot.tester_can_group),
             live: decimal_or_dash(similarity),
             highest: decimal_or_dash(tester.highest()),
             threshold: decimal(threshold),
