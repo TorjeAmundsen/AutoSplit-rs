@@ -588,7 +588,7 @@ fn group_status_says_which_exclusion_image_blocks_a_match() {
         (blocked, harness.tester.phase()),
         (
             (
-                "An image matched, but image 2 is at its threshold and blocks it. Waiting for an image to match while it's below."
+                "An image matched, but exclusion image 2 is at its threshold and blocks it. Waiting for an image to match while it's below."
                     .to_owned(),
                 Phase::Waiting
             ),
@@ -613,7 +613,7 @@ fn exclusion_image_alone_never_acts_and_says_whether_it_would_block() {
             "At the threshold, so it would block the other images of its split now. Turn on Test Its Group to test it with them."
                 .to_owned(),
             vec![
-                "ACTS: blocks the other images compared with it while it matches (exclusion image)".to_owned(),
+                "ACTS: blocks its split while it matches (exclusion image)".to_owned(),
                 "METHOD: L2 Norm (from profile)".to_owned(),
                 "THRESHOLD: 0.950 (from profile)".to_owned(),
                 "DELAY: none (exclusion images don't act)".to_owned(),

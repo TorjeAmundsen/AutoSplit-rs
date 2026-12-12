@@ -284,7 +284,7 @@ pub fn tester_ignored(tester: &Tester) -> String {
 /// What a Live Tester image does when it triggers, as in "it {action}".
 fn action(image: &SplitImage) -> &'static str {
     match image.image_type {
-        _ if image.is_exclusion() => "blocks the other images compared with it while it matches",
+        _ if image.is_exclusion() => "blocks its split while it matches",
         ImageType::Start if image.is_dummy() => "starts the run without the start hotkey",
         ImageType::Start => "starts the run",
         ImageType::Reset => "resets the run",
@@ -360,7 +360,7 @@ fn group_status(tester: &Tester) -> String {
     let number = |slot: usize| slot + 1;
     if let (true, Some(blocking)) = (tester.blocked(), tester.blocking()) {
         return format!(
-            "An image matched, but image {} is at its threshold and blocks it. Waiting for an image to match while it's below.",
+            "An image matched, but exclusion image {} is at its threshold and blocks it. Waiting for an image to match while it's below.",
             number(blocking)
         );
     }

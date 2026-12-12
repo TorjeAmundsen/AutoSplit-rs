@@ -134,6 +134,19 @@ fn exclusion_keeps_only_its_own_flag(filename: &str) -> u32 {
 }
 
 #[test]
+fn exclusion_flags_say_which_flags_x_ignores() {
+    // Act
+    let parts = name_parts("x_{dbx}.png");
+
+    // Assert
+    let flags = parts.iter().find(|part| part.text == "{dbx}").map(|part| part.meaning.as_str());
+    assert_eq!(
+        flags,
+        Some("exclusion: never acts, and blocks the other images of its split while it matches; ignored with x: d, b")
+    );
+}
+
+#[test]
 fn name_parts_follow_the_parser() {
     // Act
     let parts = parts("05_Bottle_(0.93)_[35]_#1100#_{b}.png");

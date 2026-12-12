@@ -304,7 +304,7 @@ impl fmt::Display for FilenameWarning {
             }
             Self::ExclusionWithFlags { flags } => write!(
                 f,
-                "the flags {{{flags}}} make an exclusion image, which never acts on its own, so its other flags are ignored"
+                "the flags {{{flags}}} make an exclusion image, which never acts, so its other flags are ignored"
             ),
             Self::UnknownComparisonMethod(index) => {
                 let methods = ComparisonMethod::ALL.map(|method| format!("{} for {}", method.index(), method.name()));
@@ -481,8 +481,11 @@ pub fn name_parts(filename: &str) -> Vec<NamePart> {
             (_, Some(warning)) => (format!("ignored: {warning}"), true),
             (PartKind::Flags, None) => match parse_flags(&lower) {
                 Ok(flags) if ignored_by_exclusion(flags) => {
-                    let warning = FilenameWarning::ExclusionWithFlags { flags: raw.to_owned() };
-                    (format!("{}; the others are ignored: {warning}", flags_meaning(applied_flags(flags))), false)
+                    let others: Vec<String> = (raw.chars())
+                        .filter(|c| !matches!(c.to_ascii_lowercase(), 'x' | 'm'))
+                        .map(String::from)
+                        .collect();
+                    (format!("{}; ignored with x: {}", flags_meaning(applied_flags(flags)), others.join(", ")), false)
                 }
                 Ok(flags) => (flags_meaning(flags), false),
                 Err(warning) => (format!("ignored: {warning}"), true),

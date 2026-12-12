@@ -324,7 +324,7 @@ fn compared_with_the_split_before_needs_one(names: &[&str], index: usize) -> Vec
     split_problems(&draft)
 }
 
-const NOTHING_TO_BLOCK: &str = "It's an exclusion image, which never splits, and nothing compared together with it can split. Add a split under it with Same split as the one above.";
+const NOTHING_TO_BLOCK: &str = "It's an exclusion image, which never splits, and nothing compared together with it can split. Tick Same split as the one above to compare it with the split above, or add a split under it that has it ticked.";
 const EVERY_RESET_EXCLUDED: &str =
     "Every reset image is an exclusion image, so none can act. Untick Exclusion image on one.";
 

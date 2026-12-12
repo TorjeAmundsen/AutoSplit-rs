@@ -616,8 +616,9 @@ fn group_problems(preset: &Preset) -> Vec<(usize, Field, String)> {
                     kind_word(split)
                 )
             } else {
-                "It's an exclusion image, which never splits, and nothing compared together with it can split. Add \
-                 a split under it with Same split as the one above."
+                "It's an exclusion image, which never splits, and nothing compared together with it can split. Tick \
+                 Same split as the one above to compare it with the split above, or add a split under it that has \
+                 it ticked."
                     .to_owned()
             };
             problems.push((index, Field::Group, message));
