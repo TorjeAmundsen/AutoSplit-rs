@@ -62,39 +62,22 @@ fade_time = 750
 threshold = 0.999
 
 [[split]]
-name = "ForestEscapeDummy1"
-mask = "ForestEscapeDummy1.png"
-screenshot = "../screenshots/ForestEscapeDummy1.png"
-threshold = 0.92
+name = "ForestEscapeDummy"
+mask = "ForestEscapeDummy.png"
+screenshot = "../screenshots/ForestEscapeMinimap.png"
+comparison_method = "edges"
+threshold = 0.85
 pause = 0.0
 dummy = true
 
 [[split]]
-name = "ForestEscapeDummy2"
+name = "ForestEscapeArrows"
 with_previous = true
-mask = "ForestEscapeDummy2.png"
-screenshot = "../screenshots/ForestEscapeDummy2.png"
-threshold = 0.92
-pause = 0.0
-dummy = true
-
-[[split]]
-name = "ForestEscapeDummy3"
-with_previous = true
-mask = "ForestEscapeDummy3.png"
-screenshot = "../screenshots/ForestEscapeDummy3.png"
-threshold = 0.92
-pause = 0.0
-dummy = true
-
-[[split]]
-name = "ForestEscapeDummy4"
-with_previous = true
-mask = "ForestEscapeDummy4.png"
-screenshot = "../screenshots/ForestEscapeDummy4.png"
-threshold = 0.92
-pause = 0.0
-dummy = true
+mask = "ForestEscapeArrows.png"
+screenshot = "../screenshots/ForestEscapeMinimap.png"
+comparison_method = "edges"
+threshold = 0.65
+exclude = true
 
 [[split]]
 name = "ForestEscape"

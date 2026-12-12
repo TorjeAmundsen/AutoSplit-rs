@@ -225,46 +225,25 @@ description = "Dummy split for entering a dungeon for the first time, detected b
 base_image = "base_DungeonFrameDummy.png"
 
 [[split]]
-name = "ForestEscapeDummy1"
-mask = "ForestEscapeDummy1.png"
-screenshot = "../../presets/The_Legend_of_Zelda_Ocarina_of_Time_(2026)/screenshots/ForestEscapeDummy1.png"
-threshold = 0.92
+name = "ForestEscapeDummy"
+mask = "ForestEscapeDummy.png"
+screenshot = "../../presets/The_Legend_of_Zelda_Ocarina_of_Time_(2026)/screenshots/ForestEscapeMinimap.png"
+comparison_method = "edges"
+threshold = 0.85
 pause = 0.0
 dummy = true
-description = "Splits on first frame of loading screen after Forest Escape."
-base_image = "base_ForestEscapeDummy1.png"
+description = "Dummy split for reaching the exit to Hyrule Field in Forest Escape."
+base_image = "base_ForestEscapeDummy.png"
 
 [[split]]
-name = "ForestEscapeDummy2"
+name = "ForestEscapeArrows"
 with_previous = true
-mask = "ForestEscapeDummy2.png"
-screenshot = "../../presets/The_Legend_of_Zelda_Ocarina_of_Time_(2026)/screenshots/ForestEscapeDummy2.png"
-threshold = 0.92
-pause = 0.0
-dummy = true
-base_image = "base_ForestEscapeDummy2.png"
-then = true
-
-[[split]]
-name = "ForestEscapeDummy3"
-with_previous = true
-mask = "ForestEscapeDummy3.png"
-screenshot = "../../presets/The_Legend_of_Zelda_Ocarina_of_Time_(2026)/screenshots/ForestEscapeDummy3.png"
-threshold = 0.92
-pause = 0.0
-dummy = true
-base_image = "base_ForestEscapeDummy3.png"
-then = true
-
-[[split]]
-name = "ForestEscapeDummy4"
-with_previous = true
-mask = "ForestEscapeDummy4.png"
-screenshot = "../../presets/The_Legend_of_Zelda_Ocarina_of_Time_(2026)/screenshots/ForestEscapeDummy4.png"
-threshold = 0.92
-pause = 0.0
-dummy = true
-base_image = "base_ForestEscapeDummy4.png"
+mask = "ForestEscapeArrows.png"
+screenshot = "../../presets/The_Legend_of_Zelda_Ocarina_of_Time_(2026)/screenshots/ForestEscapeMinimap.png"
+comparison_method = "edges"
+threshold = 0.65
+exclude = true
+base_image = "base_ForestEscapeArrows.png"
 then = true
 
 [[split]]
