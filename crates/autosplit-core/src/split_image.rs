@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use crate::compare::{self, CompareScratch, ComparisonMethod, Mask, MethodScratch, SourceFeatures};
 use crate::fade::{self, FadeComparison};
 use crate::filename::{
-    self, BELOW_FLAG, DEFAULT_FADE_TIME, DUMMY_FLAG, FADE_FLAG, FilenameWarning, PAUSE_FLAG, RESET_KEYWORD,
-    START_KEYWORD,
+    self, BELOW_FLAG, DEFAULT_FADE_TIME, DUMMY_FLAG, EXCLUDE_FLAG, FADE_FLAG, FilenameWarning, PAUSE_FLAG,
+    RESET_KEYWORD, START_KEYWORD,
 };
 use crate::image::{BgraImage, BgraView};
 use crate::imgproc::{self, ResizeBuffers};
@@ -189,6 +189,11 @@ impl SplitImage {
     /// `{f}`: splits on a gradual fade to the image's color.
     pub fn is_fade(&self) -> bool {
         self.flags & FADE_FLAG != 0
+    }
+
+    /// `{x}`: never acts, and blocks the other images compared with it while it matches.
+    pub fn is_exclusion(&self) -> bool {
+        self.flags & EXCLUDE_FLAG != 0
     }
 
     /// How long a fade image's fade takes, in milliseconds.

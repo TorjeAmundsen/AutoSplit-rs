@@ -81,6 +81,10 @@ pub struct PresetSplit {
     /// Splits once the similarity drops back below the threshold, `{b}`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub below: bool,
+    /// An exclusion image, `{x}`: it never acts, and blocks the splits compared together with it
+    /// while it matches. Dummy and below don't apply to it.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub exclude: bool,
     /// A savestate for a practice tool that loads them on the console, like gz for Ocarina of
     /// Time, relative to the preset's folder, to get to the split's screen for its screenshot.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -212,6 +216,7 @@ impl PresetSplit {
             delay: self.delay,
             dummy: self.dummy,
             below: self.below,
+            exclude: self.exclude,
             fade_time: self.is_fade().then(|| self.fade_time.unwrap_or(DEFAULT_FADE_TIME)),
             comparison_method: self.comparison_method,
         }
@@ -340,9 +345,9 @@ impl Preset {
     }
 
     /// The split that stands for the splits compared together with split `index`: the first of
-    /// them that isn't a dummy, or `None` when all of them are.
+    /// them that isn't a dummy or an exclusion image, or `None` when all of them are.
     fn group_lead(&self, index: usize) -> Option<usize> {
-        self.group(index).find(|&each| !self.splits[each].dummy)
+        self.group(index).find(|&each| !self.splits[each].dummy && !self.splits[each].exclude)
     }
 
     /// The split that split `index` is on or off with, whether the runner can turn that one on or
@@ -473,6 +478,7 @@ pub const SPLIT_KEYS: &[&str] = &[
     "delay",
     "dummy",
     "below",
+    "exclude",
     "savestate",
     "instructions",
 ];

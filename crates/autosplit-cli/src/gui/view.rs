@@ -91,6 +91,8 @@ pub struct TesterTexts {
     pub live_message: String,
     /// With several images, the live, highest and threshold of each, else nothing.
     pub rows: Vec<[String; 3]>,
+    /// Which of `rows` are exclusion images'.
+    pub exclusions: Vec<bool>,
     /// The image has a group, so Test Its Group can be turned on.
     pub can_group: bool,
 }
@@ -399,6 +401,7 @@ impl GuiView {
             ),
             live_message,
             rows: if tester.grouped() { tester_rows(tester, snapshot.receiving) } else { Vec::new() },
+            exclusions: tester.slots().iter().map(|slot| slot.image().is_exclusion()).collect(),
             can_group: snapshot.tester_can_group,
         };
         if shown.texts.as_ref() != Some(&texts) {

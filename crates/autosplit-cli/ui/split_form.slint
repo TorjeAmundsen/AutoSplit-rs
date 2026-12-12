@@ -5,7 +5,7 @@ import { CheckBox } from "std-widgets.slint";
 import { Button, ComboBox, Label, SpinBox, TextArea, TextField, Theme, Tip } from "widgets.slint";
 
 // A field of the split form, which says it was edited. Its value is in its property.
-export enum SplitField { name, kind, compare, color, fade-time, threshold, delay, pause, dummy, below, with-previous, off, instructions }
+export enum SplitField { name, kind, compare, color, fade-time, threshold, delay, pause, dummy, below, exclude, with-previous, off, instructions }
 
 // What the form shows of the selected split besides its fields, while editing.
 export struct SplitForm {
@@ -95,6 +95,7 @@ export global SplitValues {
     in-out property <float> pause;
     in-out property <bool> dummy;
     in-out property <bool> below;
+    in-out property <bool> exclude;
     in-out property <bool> with-previous;
     in-out property <bool> off;
     in-out property <string> instructions;
@@ -498,6 +499,8 @@ export component SplitFormPanel inherits VerticalLayout {
             CheckBox {
                 width: root.label-width;
                 text: "Dummy";
+                // An exclusion image never acts, so it's neither
+                enabled: !SplitValues.exclude;
                 checked <=> SplitValues.dummy;
                 toggled => { root.split-edited(SplitField.dummy); }
 
@@ -510,12 +513,29 @@ export component SplitFormPanel inherits VerticalLayout {
 
             CheckBox {
                 text: "Split below threshold";
+                enabled: !SplitValues.exclude;
                 checked <=> SplitValues.below;
                 toggled => { root.split-edited(SplitField.below); }
 
                 Tooltip {
                     Tip {
                         text: SplitValues.fade ? "Split when the color goes away after the fade, like when the next area shows" : "Split when the similarity drops back below the threshold after reaching it, like when a screen goes away";
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: 24px;
+
+            CheckBox {
+                text: "Exclusion image";
+                checked <=> SplitValues.exclude;
+                toggled => { root.split-edited(SplitField.exclude); }
+
+                Tooltip {
+                    Tip {
+                        text: "Never splits. While it matches, the splits compared together with it can't split, like a map icon that's on screen everywhere but where the split is. Compare it with the split above with Same split as the one above. Dummy and Split below threshold don't apply to it.";
                     }
                 }
             }

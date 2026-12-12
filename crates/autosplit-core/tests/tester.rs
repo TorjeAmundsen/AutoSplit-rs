@@ -569,3 +569,55 @@ fn group_status_says_which_fade_image_a_cut_left_waiting() {
         "Image 2 is at the threshold, but it didn't fade there, like after a cut. Waiting for an image to reach its threshold."
     );
 }
+
+/// Red, but not quite: a 0.99 threshold isn't reached on it, a 0.8 one is.
+const DARK_RED: Bgr = [0, 0, 200];
+
+#[test]
+fn group_status_says_which_exclusion_image_blocks_a_match() {
+    // Arrange
+    let mut harness = Harness::group(&[("1_a_(0.8).png", RED), ("1_b_(0.99)_{x}.png", RED)], 0);
+
+    // Act
+    harness.feed(Some(RED), ms(100));
+    let blocked = (tester_status(&harness.tester), harness.tester.phase());
+    harness.feed(Some(DARK_RED), ms(20));
+
+    // Assert
+    assert_eq!(
+        (blocked, harness.tester.phase()),
+        (
+            (
+                "An image matched, but image 2 is at its threshold and blocks it. Waiting for an image to match while it's below."
+                    .to_owned(),
+                Phase::Waiting
+            ),
+            Phase::Done { slot: 0 }
+        )
+    );
+}
+
+#[test]
+fn exclusion_image_alone_never_acts_and_says_whether_it_would_block() {
+    // Arrange
+    let mut harness = Harness::new("1_{x}.png");
+
+    // Act
+    harness.feed(Some(RED), SECOND);
+
+    // Assert
+    assert_eq!(
+        (harness.kept(), tester_status(&harness.tester), harness.info()),
+        (
+            vec![],
+            "At the threshold, so it would block the other images of its split now. Turn on Test Its Group to test it with them."
+                .to_owned(),
+            vec![
+                "ACTS: blocks the other images compared with it while it matches (exclusion image)".to_owned(),
+                "METHOD: L2 Norm (from profile)".to_owned(),
+                "THRESHOLD: 0.950 (from profile)".to_owned(),
+                "DELAY: none (exclusion images don't act)".to_owned(),
+            ]
+        )
+    );
+}

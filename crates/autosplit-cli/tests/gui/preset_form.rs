@@ -324,6 +324,28 @@ fn compared_with_the_split_before_needs_one(names: &[&str], index: usize) -> Vec
     split_problems(&draft)
 }
 
+const NOTHING_TO_BLOCK: &str = "It's an exclusion image, which never splits, and nothing compared together with it can split. Add a split under it with Same split as the one above.";
+const EVERY_RESET_EXCLUDED: &str =
+    "Every reset image is an exclusion image, so none can act. Untick Exclusion image on one.";
+
+#[test_case(&["Boss", "+Icon"], &[1] => Vec::<(usize, String)>::new(); "with a split to block")]
+#[test_case(&["Boss", "Icon"], &[1] => vec![(1, NOTHING_TO_BLOCK.to_owned())]; "alone")]
+#[test_case(&["Boss", "+Icon"], &[0, 1] => vec![(0, NOTHING_TO_BLOCK.to_owned()), (1, NOTHING_TO_BLOCK.to_owned())]; "with only exclusion images")]
+#[test_case(&["reset", "reset", "Boss"], &[0] => Vec::<(usize, String)>::new(); "with a reset image to block")]
+#[test_case(&["reset", "reset", "Boss"], &[0, 1] => vec![(0, EVERY_RESET_EXCLUDED.to_owned()), (1, EVERY_RESET_EXCLUDED.to_owned())]; "with only exclusion reset images")]
+fn exclusion_images_need_an_image_to_block(names: &[&str], excluded: &[usize]) -> Vec<(usize, String)> {
+    // Arrange
+    let mut draft = grouped(names);
+
+    // Act
+    for &index in excluded {
+        draft.edit_split(index, SplitEdit::Exclude(true));
+    }
+
+    // Assert, with the expected value checked by test_case
+    split_problems(&draft)
+}
+
 #[test]
 fn a_preset_of_reset_and_start_images_needs_a_split() {
     // Arrange

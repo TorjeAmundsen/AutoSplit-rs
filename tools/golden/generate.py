@@ -271,7 +271,7 @@ FILENAMES = [
     "x_{dp}.png",
     "x_{bp}.png",
     "x_{DM}.png",
-    "x_{x}.png",
+    "x_{z}.png",
     "x_{}.png",
     "x_{d.png",
     "x_{b}_{d}.png",

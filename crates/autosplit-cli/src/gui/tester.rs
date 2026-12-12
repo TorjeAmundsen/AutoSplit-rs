@@ -249,7 +249,7 @@ impl Gui {
             // Checked only while it applies, but kept for the next image that has a group
             tester.set_can_group(texts.can_group);
             tester.set_group_checked(texts.can_group && self.tester_state.borrow().group);
-            show_similarity_rows(&self.tester_rows, texts.rows);
+            show_similarity_rows(&self.tester_rows, texts.rows, &texts.exclusions);
             let (live_value, highest_value, threshold_value) = texts.meter;
             tester.set_reading(TesterReading {
                 ignored: texts.ignored.into(),

@@ -22,6 +22,7 @@ fn status() -> Status {
         split_position: Some((3, 12)),
         below: false,
         group: Vec::new(),
+        blocked: false,
         buttons: Buttons {
             start: false,
             reset: true,
@@ -91,7 +92,7 @@ fn start_status(start_status: StartStatus) -> String {
 }
 
 fn grouped() -> Status {
-    let reading = |similarity, highest, threshold| ImageReading { similarity, highest, threshold };
+    let reading = |similarity, highest, threshold| ImageReading { similarity, highest, threshold, exclusion: false };
     Status { group: vec![reading(Some(0.4123), Some(0.5), 0.93), reading(Some(0.2), Some(0.8), 0.9)], ..status() }
 }
 

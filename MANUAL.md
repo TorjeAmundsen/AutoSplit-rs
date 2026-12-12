@@ -166,6 +166,7 @@ Each split has:
 | Screenshot | A PNG of the split's screen, without transparent parts, that its split image is made from, so runners don't have to grab it. Only for consoles whose picture is the same for everyone. Without one, the split is grabbed. A fade split doesn't have one. |
 | Threshold, Delay, Pause | Unticked, they use the profile's default and stay out of the file name. Changing a value ticks it. |
 | Dummy, Split below threshold | The `{d}` and `{b}` flags. |
+| Exclusion image | The `{x}` flag: it never splits, and while it matches, the splits compared together with it can't split. See [Exclusion images](#exclusion-images). Dummy and Split below threshold are grayed out for it. |
 | Same split as the one above | Compares the split for the same split as the one above it, so either one matching splits. Up to 4 splits can be together. See [Several images for one split](#several-images-for-one-split). |
 | Starts off | Off until a runner turns it on with Choose Splits, for a split only some runners split on, see [Choosing splits](#choosing-splits). Start and reset images and the final split are always on, and dummies and splits compared with the one above go with their split, so it's grayed out for them. |
 | Savestate and instructions | For Copy Savestates and Savestate Instructions. A fade split doesn't have them, since its image comes from its color. |
@@ -236,6 +237,7 @@ Test Its Group, beside the file name, compares the image together with the other
 - The split image becomes a 2x2 grid of the group's images, and Live, Highest and Threshold become a row for each, like the main window's similarity viewer. They're numbered in the order they're compared.
 - Like in a run, the first image that matches acts, and the others stop with it. So when the wrong image matches early, you see it act instead of the right one. Start Over waits for a match again.
 - The kept frames say which image they're of, like Image 2, Split: 0.962. A `{b}` image that reached its threshold keeps its frame, and another image can still act before it drops back below.
+- An [exclusion image](#exclusion-images) never acts, and its row is named Exclusion. When an image matches while an exclusion image is at its threshold, the line next to Start Over says which one blocked it. Opened alone, an exclusion image says whether it would block on the live frame.
 - When another image of the group can't be loaded, like a fully transparent one, nothing is tested and the message names that image. Turn off Test Its Group to test the opened image alone.
 - It stays on for the next image that has a group. The images reload when any of their files changes, or when an image joins or leaves the group, like when Make Split Images saves one under a new name.
 - The cards above the pictures are about the opened image, and the one for what it does says its number, like image 2. Values ignored in any of the images' names are listed, each after its file name.
@@ -321,6 +323,7 @@ Flags, several of which can go in one pair of brackets:
 - `{b}`: split when the similarity drops below the threshold, after it went above it.
 - `{p}`: press the pause hotkey instead of the split hotkey.
 - `{f}`: a [fade image](#fade-images), which splits when the screen fades to its color.
+- `{x}`: an [exclusion image](#exclusion-images), which never acts, and keeps the other images of its split from acting while it matches. Other flags with it are ignored.
 
 Examples:
 
@@ -358,6 +361,19 @@ Some splits look different from run to run, like a boss that dies in one of two 
 - The images of a split need the same loop count.
 - A folder can also have up to 4 start images and up to 4 reset images, like `reset.png` and `reset_2.png`. Without the setting, a folder with more than one is refused.
 - The similarity viewer gets a row for each image. With Show a split's images in a 2x2 grid, the current image area shows them all.
+
+### Exclusion images
+
+An exclusion image keeps a split from happening while it matches. Use one when the split's screen looks like other screens except for one part, like a map where an icon shows everywhere but at the split. Give it the `{x}` flag and the number of the split it's for:
+
+- `03_map_(0.9)_^4^.png`: split 3, on the map.
+- `03_icon_(0.45)_^4^_{x}.png`: no split while the icon is on the map.
+
+- It needs Compare images with the same number for one split turned on, and an image of its split without `{x}`, or the folder won't load. It counts toward the split's 4 images.
+- On each frame, the split's images only act when no exclusion image is at its threshold. A `{b}` image that drops below on a blocked frame splits on the next frame that isn't blocked, if it's still below. A fade image only catches a fade once, so a blocked fade is missed.
+- It never splits, so its delay, loops and other flags don't matter.
+- Start and reset images can have them too, like `reset_2_{x}.png`. A reset exclusion image isn't compared during its pause time, so it doesn't block then.
+- Its row in the similarity viewer is named Exclusion.
 
 ## Fade images
 

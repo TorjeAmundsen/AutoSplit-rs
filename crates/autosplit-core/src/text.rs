@@ -105,6 +105,8 @@ pub struct WindowTexts {
     /// highest and threshold of each image in the group. The first row is the start image
     /// while it's shown.
     pub group_rows: [[String; 3]; MAX_GROUP_SIZE],
+    /// Which of `group_rows` are exclusion images'.
+    pub group_exclusions: [bool; MAX_GROUP_SIZE],
     pub image_loop: String,
     pub start_status: String,
 }
@@ -151,6 +153,7 @@ pub fn window_texts(status: &Status, now: Duration, idle: &str, capture: bool, p
         current_message,
         table: [current_live, current_highest, current_threshold, reset_live, reset_highest, reset_threshold],
         group_rows,
+        group_exclusions: std::array::from_fn(|slot| status.group.get(slot).is_some_and(|reading| reading.exclusion)),
         image_loop: status.loop_position.map_or("N/A".into(), |(at, of)| format!("{at}/{of}")),
         start_status: match status.start_status {
             StartStatus::NotFound => "not found",
@@ -223,6 +226,7 @@ pub fn tester_info(tester: &Tester) -> Vec<InfoCell> {
         action => action.to_owned(),
     };
     let delay = match tester.delay() {
+        _ if image.is_exclusion() => cell("DELAY", "none".into(), "exclusion images don't act"),
         _ if reset => cell("DELAY", "none".into(), "reset images don't wait"),
         _ if image.is_dummy() => cell("DELAY", "none".into(), "dummies don't wait"),
         0 => cell("DELAY", "none".into(), from_profile(image.names_delay())),
@@ -249,7 +253,8 @@ pub fn tester_info(tester: &Tester) -> Vec<InfoCell> {
 fn acts_note(tester: &Tester) -> String {
     let image = (tester.grouped()).then(|| format!("image {}", tester.opened() + 1));
     let dummy = tester.image().is_dummy().then(|| "dummy".to_owned());
-    image.into_iter().chain(dummy).collect::<Vec<_>>().join(", ")
+    let exclusion = tester.image().is_exclusion().then(|| "exclusion image".to_owned());
+    image.into_iter().chain(dummy).chain(exclusion).collect::<Vec<_>>().join(", ")
 }
 
 /// The Live Tester's live, highest and threshold of each of its images. Without a frame
@@ -279,6 +284,7 @@ pub fn tester_ignored(tester: &Tester) -> String {
 /// What a Live Tester image does when it triggers, as in "it {action}".
 fn action(image: &SplitImage) -> &'static str {
     match image.image_type {
+        _ if image.is_exclusion() => "blocks the other images compared with it while it matches",
         ImageType::Start if image.is_dummy() => "starts the run without the start hotkey",
         ImageType::Start => "starts the run",
         ImageType::Reset => "resets the run",
@@ -316,6 +322,14 @@ pub fn tester_status(tester: &Tester) -> String {
         return group_status(tester);
     }
     let at_threshold = tester.similarity().is_some_and(|similarity| similarity >= tester.threshold());
+    if tester.image().is_exclusion() {
+        let would = if at_threshold {
+            "At the threshold, so it would block"
+        } else {
+            "Below the threshold, so it wouldn't block"
+        };
+        return format!("{would} the other images of its split now. Turn on Test Its Group to test it with them.");
+    }
     match tester.phase() {
         Phase::Waiting if tester.image().is_fade() && at_threshold => {
             "At the threshold, but it didn't fade there, like after a cut. Waiting for a fade to the color.".into()
@@ -344,6 +358,12 @@ fn fade_at_threshold(tester: &Tester) -> Option<usize> {
 /// [`tester_status`] for several images.
 fn group_status(tester: &Tester) -> String {
     let number = |slot: usize| slot + 1;
+    if let (true, Some(blocking)) = (tester.blocked(), tester.blocking()) {
+        return format!(
+            "An image matched, but image {} is at its threshold and blocks it. Waiting for an image to match while it's below.",
+            number(blocking)
+        );
+    }
     match tester.phase() {
         Phase::Waiting => match fade_at_threshold(tester) {
             Some(slot) => format!(

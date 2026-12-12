@@ -122,6 +122,8 @@ pub enum SplitEdit {
     Delay(Option<f64>),
     Dummy(bool),
     Below(bool),
+    /// An exclusion image, which blocks the splits compared together with it while it matches.
+    Exclude(bool),
     /// Compared for the same split as the split before it.
     WithPrevious(bool),
     /// Off unless the runner turns it on.
@@ -334,6 +336,7 @@ impl Draft {
             SplitEdit::Delay(delay) => split.delay = delay.map(|delay| delay.max(0.0).round() as u32),
             SplitEdit::Dummy(on) => split.dummy = on,
             SplitEdit::Below(on) => split.below = on,
+            SplitEdit::Exclude(on) => split.exclude = on,
             SplitEdit::WithPrevious(on) => split.with_previous = on,
             SplitEdit::Off(on) => split.off = on,
             SplitEdit::Savestate(savestate) => split.savestate = savestate,
@@ -599,6 +602,26 @@ fn group_problems(preset: &Preset) -> Vec<(usize, Field, String)> {
             };
             problems.push((index, Field::Group, message));
         }
+        // It blocks the images compared together with it, so one of them has to be able to act
+        let mut together = preset.group(index);
+        let all_exclusion = if split.is_keyword() {
+            preset.splits.iter().filter(|other| other.name == split.name).all(|other| other.exclude)
+        } else {
+            together.all(|other| preset.splits[other].exclude)
+        };
+        if split.exclude && all_exclusion {
+            let message = if split.is_keyword() {
+                format!(
+                    "Every {} image is an exclusion image, so none can act. Untick Exclusion image on one.",
+                    kind_word(split)
+                )
+            } else {
+                "It's an exclusion image, which never splits, and nothing compared together with it can split. Add \
+                 a split under it with Same split as the one above."
+                    .to_owned()
+            };
+            problems.push((index, Field::Group, message));
+        }
     }
     for index in (0..preset.splits.len()).filter(|&index| preset.same_name_in_group(index).is_some()) {
         let message = "It has the same name as a split above it that it's compared together with. Give it \
@@ -766,6 +789,7 @@ pub fn changed_settings(step: &PresetSplit, from: &PresetSplit) -> Vec<String> {
     }
     compare("dummy", step.dummy.to_string(), from.dummy.to_string());
     compare("below", step.below.to_string(), from.below.to_string());
+    compare("exclusion", step.exclude.to_string(), from.exclude.to_string());
     compare("with previous", step.with_previous.to_string(), from.with_previous.to_string());
     if step.instructions != from.instructions {
         changes.push("instructions".to_owned());

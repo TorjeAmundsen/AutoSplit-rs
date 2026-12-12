@@ -119,6 +119,7 @@ fn main() {
         live: live.into(),
         highest: highest.into(),
         threshold: threshold.into(),
+        exclusion: false,
     };
     let rows =
         vec![row("0.412", "0.951", "0.930"), row("0.200", "0.800", "0.900"), row("-", "-", "-"), row("-", "-", "-")];
@@ -241,6 +242,7 @@ fn main() {
         live: live.into(),
         highest: highest.into(),
         threshold: threshold.into(),
+        exclusion: false,
     };
     let rows = [row("0.412", "0.611", "0.950"), row("0.962", "0.962", "0.900"), row("0.233", "0.301", "0.950")];
     tester.set_rows(std::rc::Rc::new(slint::VecModel::from(rows.to_vec())).into());
@@ -603,6 +605,7 @@ Replace them?",
                 pause: pause.into(),
                 dummy,
                 below,
+                exclude: false,
                 fade: Default::default(),
                 method: Default::default(),
                 // As release builds show it

@@ -22,6 +22,7 @@ fn status() -> Status {
         split_position: Some((3, 12)),
         below: false,
         group: Vec::new(),
+        blocked: false,
         buttons: Buttons {
             start: false,
             reset: true,

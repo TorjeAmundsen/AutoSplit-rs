@@ -119,6 +119,7 @@ fn library_step(
         pause: split.pause.map(|pause| format!("{pause} s")).unwrap_or_default().into(),
         dummy: split.dummy,
         below: split.below,
+        exclude: split.exclude,
         fade: match (&split.fade, split.fade_time) {
             (Some(color), Some(time)) => format!("{color} in {time} ms"),
             (Some(color), None) => color.clone(),

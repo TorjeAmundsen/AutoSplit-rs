@@ -17,6 +17,9 @@ pub const DUMMY_FLAG: u32 = 1 << 0;
 pub const BELOW_FLAG: u32 = 1 << 1;
 pub const PAUSE_FLAG: u32 = 1 << 2;
 pub const FADE_FLAG: u32 = 1 << 3;
+/// `{x}`: an exclusion image, which never acts. It blocks the other images of its split while it
+/// matches.
+pub const EXCLUDE_FLAG: u32 = 1 << 4;
 
 /// How long a fade takes when the file name doesn't say, in milliseconds.
 pub const DEFAULT_FADE_TIME: u32 = 1000;
@@ -130,12 +133,19 @@ pub fn fade_time_from_filename(filename: &str) -> Option<i64> {
     int_value(filename, '~', '~').filter(|value| (i64::from(MIN_FADE_TIME)..=i64::from(MAX_FADE_TIME)).contains(value))
 }
 
-/// `{dbpf}`: dummy, below threshold, pause and fade flags. `m` is a legacy flag that's ignored.
-/// Any other character, or dummy combined with pause, invalidates all flags.
+/// `{dbpfx}`: dummy, below threshold, pause, fade and exclusion flags. `m` is a legacy flag that's
+/// ignored. Any other character, or dummy combined with pause, invalidates all flags. With `x`,
+/// the others are ignored, since they're about what an image does when it acts.
 pub fn flags_from_filename(filename: &str) -> u32 {
-    parse_flags(filename).unwrap_or(0)
+    parse_flags(filename).map(applied_flags).unwrap_or(0)
 }
 
+/// The flags that apply: only `x` when it's there.
+fn applied_flags(flags: u32) -> u32 {
+    if flags & EXCLUDE_FLAG != 0 { EXCLUDE_FLAG } else { flags }
+}
+
+/// The flags as written, before `x` drops the others.
 fn parse_flags(filename: &str) -> Result<u32, FilenameWarning> {
     let Some(raw) = raw_value(filename, '{', '}') else {
         return Ok(0);
@@ -147,6 +157,7 @@ fn parse_flags(filename: &str) -> Result<u32, FilenameWarning> {
             'B' => flags |= BELOW_FLAG,
             'P' => flags |= PAUSE_FLAG,
             'F' => flags |= FADE_FLAG,
+            'X' => flags |= EXCLUDE_FLAG,
             'M' => {}
             _ => return Err(FilenameWarning::InvalidFlag { flags: raw.to_owned(), invalid: c }),
         }
@@ -178,6 +189,10 @@ pub enum FilenameWarning {
         invalid: char,
     },
     DummyAndPause {
+        flags: String,
+    },
+    /// `x` with other flags, which only apply to an image that acts.
+    ExclusionWithFlags {
         flags: String,
     },
     UnknownComparisonMethod(i64),
@@ -276,11 +291,15 @@ impl fmt::Display for FilenameWarning {
             },
             Self::InvalidFlag { flags, invalid } => write!(
                 f,
-                "the flags {{{flags}}} contain '{invalid}', which isn't d, b, p, f or m, so all of the image's flags are ignored"
+                "the flags {{{flags}}} contain '{invalid}', which isn't d, b, p, f, x or m, so all of the image's flags are ignored"
             ),
             Self::DummyAndPause { flags } => {
                 write!(f, "the flags {{{flags}}} combine dummy and pause, so all of the image's flags are ignored")
             }
+            Self::ExclusionWithFlags { flags } => write!(
+                f,
+                "the flags {{{flags}}} make an exclusion image, which never acts on its own, so its other flags are ignored"
+            ),
             Self::UnknownComparisonMethod(index) => {
                 let methods = ComparisonMethod::ALL.map(|method| format!("{} for {}", method.index(), method.name()));
                 write!(
@@ -311,7 +330,7 @@ impl fmt::Display for FilenameWarning {
 /// Values in `filename` that are ignored.
 pub fn filename_warnings(filename: &str) -> Vec<FilenameWarning> {
     let flags = parse_flags(filename);
-    let fade = flags.as_ref().is_ok_and(|flags| flags & FADE_FLAG != 0);
+    let fade = flags.as_ref().is_ok_and(|&flags| applied_flags(flags) & FADE_FLAG != 0);
     let mut warnings = Vec::new();
     let mut check = |setting: Setting, in_range: &dyn Fn(&str) -> Option<bool>| {
         let (open, close) = setting.delimiters();
@@ -356,8 +375,13 @@ pub fn filename_warnings(filename: &str) -> Vec<FilenameWarning> {
     if !fade && matches!(delimited(filename, '~', '~'), Delimited::Value(..)) {
         warnings.push(FilenameWarning::FadeOnly(Setting::FadeTime));
     }
-    if let Err(warning) = flags {
-        warnings.push(warning);
+    match flags {
+        Err(warning) => warnings.push(warning),
+        Ok(flags) if applied_flags(flags) != flags => {
+            let flags = raw_value(filename, '{', '}').unwrap_or_default().to_owned();
+            warnings.push(FilenameWarning::ExclusionWithFlags { flags });
+        }
+        Ok(_) => {}
     }
     warnings
 }
@@ -410,7 +434,9 @@ pub fn name_parts(filename: &str) -> Vec<NamePart> {
             FilenameWarning::UnknownComparisonMethod(_) => setting == Setting::ComparisonMethod,
             FilenameWarning::FadeOnly(of) | FilenameWarning::NotForFade(of) => *of == setting,
             FilenameWarning::FadeTooShortForFps { .. } => false,
-            FilenameWarning::InvalidFlag { .. } | FilenameWarning::DummyAndPause { .. } => false,
+            FilenameWarning::InvalidFlag { .. }
+            | FilenameWarning::DummyAndPause { .. }
+            | FilenameWarning::ExclusionWithFlags { .. } => false,
         })
     };
     let mut spans: Vec<(usize, usize, PartKind, String, bool)> = Vec::new();
@@ -434,7 +460,7 @@ pub fn name_parts(filename: &str) -> Vec<NamePart> {
         (PartKind::Flags, Setting::Flags),
         (PartKind::FadeTime, Setting::FadeTime),
     ];
-    let fade = parse_flags(&lower).is_ok_and(|flags| flags & FADE_FLAG != 0);
+    let fade = flags_from_filename(&lower) & FADE_FLAG != 0;
     for (kind, setting) in values {
         let (open, close) = setting.delimiters();
         let (start, end, raw) = match delimited(&lower, open, close) {
@@ -448,6 +474,10 @@ pub fn name_parts(filename: &str) -> Vec<NamePart> {
         let (meaning, ignored) = match (kind, warning(setting)) {
             (_, Some(warning)) => (format!("ignored: {warning}"), true),
             (PartKind::Flags, None) => match parse_flags(&lower) {
+                Ok(flags) if applied_flags(flags) != flags => {
+                    let warning = FilenameWarning::ExclusionWithFlags { flags: raw.to_owned() };
+                    (format!("{}; the others are ignored: {warning}", flags_meaning(applied_flags(flags))), false)
+                }
                 Ok(flags) => (flags_meaning(flags), false),
                 Err(warning) => (format!("ignored: {warning}"), true),
             },
@@ -507,6 +537,7 @@ fn flags_meaning(flags: u32) -> String {
         (BELOW_FLAG, "below: splits once the similarity drops back below the threshold"),
         (PAUSE_FLAG, "pause: pauses the timer instead of splitting"),
         (FADE_FLAG, "fade: reacts to a gradual fade to the image's color, not to a cut"),
+        (EXCLUDE_FLAG, "exclusion: never acts, and blocks the other images of its split while it matches"),
     ];
     let meanings: Vec<&str> = named.iter().filter(|(flag, _)| flags & flag != 0).map(|(_, meaning)| *meaning).collect();
     if meanings.is_empty() { "flags: none".into() } else { meanings.join("; ") }
@@ -525,6 +556,8 @@ pub struct SplitSpec<'a> {
     pub delay: Option<u32>,
     pub dummy: bool,
     pub below: bool,
+    /// `{x}`: blocks the other images of its split while it matches. Leaves out the other flags.
+    pub exclude: bool,
     /// Milliseconds, for a fade split, `{f}`. `None` for one made from a screenshot.
     pub fade_time: Option<u32>,
     /// `^n^`, which a fade split doesn't have.
@@ -552,20 +585,26 @@ pub fn build_filename(spec: &SplitSpec, index: usize, count: usize, defaults: Op
     if let Some(delay) = spec.delay {
         name += &format!("_#{delay}#");
     }
-    if let Some(fade_time) = spec.fade_time {
+    // An exclusion image is compared like an image made from a screenshot, so it has no fade
+    let fade_time = spec.fade_time.filter(|_| !spec.exclude);
+    if let Some(fade_time) = fade_time {
         name += &format!("_~{fade_time}~");
     }
     // Fade images always compare by color
     let method = spec.comparison_method;
     let other_method = defaults.is_some_and(|defaults| defaults.comparison_method != ComparisonMethod::L2Norm.index());
-    if (method != ComparisonMethod::L2Norm || other_method) && spec.fade_time.is_none() {
+    if (method != ComparisonMethod::L2Norm || other_method) && fade_time.is_none() {
         name += &format!("_^{}^", method.index());
     }
-    let flags: String = [(spec.dummy, 'd'), (spec.below, 'b'), (spec.fade_time.is_some(), 'f')]
-        .iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, c)| c)
-        .collect();
+    let flags: String = if spec.exclude {
+        "x".into()
+    } else {
+        [(spec.dummy, 'd'), (spec.below, 'b'), (fade_time.is_some(), 'f')]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, c)| c)
+            .collect()
+    };
     if !flags.is_empty() {
         name += &format!("_{{{flags}}}");
     }

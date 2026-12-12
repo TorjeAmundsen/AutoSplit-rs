@@ -68,6 +68,12 @@ fn validation_error(names: &[&str], context: ValidationContext) -> Option<Valida
 #[test_case(&["1_@1000000000@.png"], ALL_HOTKEYS => Some(ValidationError::TooManySplits(1_000_000_000)); "mistyped loop count")]
 #[test_case(&["1_@50000@.png", "2_@50000@.png"], ALL_HOTKEYS => None; "as many splits as a run can have")]
 #[test_case(&["start_auto_splitter.png", "reset.png", "1.png"], GROUPED => None; "start and reset images need no number")]
+#[test_case(&["1_a.png", "1_b_{x}.png"], GROUPED => None; "a split image with an exclusion image")]
+#[test_case(&["1_a.png", "2_b_{x}.png"], ALL_HOTKEYS => Some(ValidationError::ExclusionNeedsGrouping("2_b_{x}.png".into())); "exclusion image without grouping")]
+#[test_case(&["1_a.png", "2_b_{x}.png", "2_c_{x}.png"], GROUPED => Some(ValidationError::OnlyExclusionImages("2".into())); "a split of only exclusion images")]
+#[test_case(&["1.png", "reset_{x}.png"], GROUPED => Some(ValidationError::OnlyExclusionKeywordImages("reset")); "only exclusion reset images")]
+#[test_case(&["1.png", "reset.png", "reset_2_{x}.png"], GROUPED => None; "a reset image with an exclusion image")]
+#[test_case(&["1_a.png", "1_b_@2@_{x}.png"], GROUPED => None; "an exclusion image's loops don't count")]
 fn folder_validation(names: &[&str], context: ValidationContext) -> Option<ValidationError> {
     // Arrange, Act
     validation_error(names, context)
@@ -118,6 +124,37 @@ fn grouped_split_images_are_in_number_then_name_order() {
     // Assert
     let names: Vec<&str> = set.splits.iter().map(|image| image.filename.as_str()).collect();
     assert_eq!((names, set.groups), (vec!["1.png", "02_c.png", "2_b.png", "10_a.png"], vec![0..1, 1..3, 3..4]));
+}
+
+#[test]
+fn exclusion_images_go_after_the_other_images_of_their_split() {
+    // Arrange: each exclusion image's name comes first
+    let directory = folder(&[
+        "1_a_{x}.png",
+        "1_b.png",
+        "2.png",
+        "start_auto_splitter_(0.9)_{x}.png",
+        "start_auto_splitter_2.png",
+        "start_auto_splitter_3.png",
+    ]);
+
+    // Act
+    let set = load_split_folder(directory.path(), &GROUPED).result.unwrap();
+
+    // Assert
+    let names = |images: &[SplitImage]| images.iter().map(|image| image.filename.clone()).collect::<Vec<_>>();
+    assert_eq!(
+        (names(&set.splits), set.groups, names(&set.start)),
+        (
+            vec!["1_b.png".to_owned(), "1_a_{x}.png".to_owned(), "2.png".to_owned()],
+            vec![0..2, 2..3],
+            vec![
+                "start_auto_splitter_2.png".to_owned(),
+                "start_auto_splitter_3.png".to_owned(),
+                "start_auto_splitter_(0.9)_{x}.png".to_owned()
+            ]
+        )
+    );
 }
 
 #[test]
@@ -295,6 +332,15 @@ fn group_paths_is_only_the_image_when_a_run_could_not_compare_the_group() {
 
     // Assert
     assert_eq!(groups, (vec!["1_c.png".to_owned()], vec!["2_a.png".to_owned(), "2_b.png".to_owned()]));
+}
+
+#[test]
+fn group_paths_puts_exclusion_images_last_like_a_run() {
+    // Act
+    let group = group_of(&["1_a_{x}.png", "1_b.png", "1_c.png"], "1_c.png");
+
+    // Assert
+    assert_eq!(group, ["1_b.png", "1_c.png", "1_a_{x}.png"]);
 }
 
 #[test]

@@ -540,6 +540,11 @@ fn replay(
                 "The start image reached its threshold (best {best} / {threshold}) but, with {{b}}, never dropped \
                  below it again."
             );
+        } else if reached && runner.images().start.iter().any(SplitImage::is_exclusion) {
+            println!(
+                "The start image reached its threshold (best {best} / {threshold}), but an exclusion image, with \
+                 {{x}}, was at its own threshold every time and blocked it."
+            );
         } else {
             println!("The start image never matched (best {best} / {threshold}).");
         }

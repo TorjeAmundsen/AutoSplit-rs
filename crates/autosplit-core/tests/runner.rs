@@ -1201,3 +1201,107 @@ fn fade_reset_image_resets_on_a_fade_but_not_on_a_cut() {
     // Assert
     assert_eq!((after_cut, harness.sent()), (vec![], vec![Command::Reset]));
 }
+
+/// Red, but not quite: the exclusion images below, at 0.99, are below their threshold on it, and
+/// the split images, at 0.8, at theirs.
+const DARK_RED: Bgr = [0, 0, 200];
+
+#[test]
+fn exclusion_image_blocks_its_split_while_it_matches() {
+    // Arrange
+    let mut harness =
+        Harness::grouped(&[("1_a_(0.8).png", RED), ("1_b_(0.99)_{x}.png", RED), ("2.png", GREEN)], defaults());
+    harness.start();
+
+    // Act
+    harness.feed(Some(RED), SECOND);
+    let blocked = (harness.sent(), harness.runner.status().blocked);
+    harness.feed(Some(DARK_RED), ms(20));
+
+    // Assert
+    assert_eq!(
+        (blocked, harness.sent(), harness.current_filename()),
+        ((vec![], true), vec![Command::Split], Some("2.png"))
+    );
+}
+
+#[test]
+fn exclusion_image_is_not_the_splits_similarity() {
+    // Arrange
+    let mut harness = Harness::grouped(&[("1_a.png", RED), ("1_b_{x}.png", BLUE), ("2.png", GREEN)], defaults());
+    harness.start();
+
+    // Act: only the exclusion image matches
+    harness.feed(Some(BLUE), ms(100));
+
+    // Assert
+    let status = harness.runner.status();
+    assert_eq!((status.highest.is_some_and(|highest| highest < 0.5), harness.sent()), (true, vec![]));
+}
+
+#[test]
+fn blocked_below_image_splits_on_the_next_frame_nothing_blocks_it() {
+    // Arrange
+    let mut harness =
+        Harness::grouped(&[("1_a_(0.8)_{b}.png", RED), ("1_b_{x}.png", BLUE), ("2.png", GREEN)], defaults());
+    harness.start();
+
+    // Act: it drops below on the frame the exclusion image matches, then stays below
+    harness.feed(Some(RED), ms(100));
+    harness.feed(Some(BLUE), ms(100));
+    let blocked = harness.sent();
+    harness.feed(Some(BLACK), ms(20));
+
+    // Assert
+    assert_eq!((blocked, harness.sent()), (vec![], vec![Command::Split]));
+}
+
+#[test]
+fn exclusion_image_blocks_the_reset() {
+    // Arrange
+    let mut harness = Harness::grouped(
+        &[("1.png", GREEN), ("2.png", BLUE), ("reset_(0.8).png", RED), ("reset_2_(0.99)_{x}.png", RED)],
+        defaults(),
+    );
+    harness.start();
+
+    // Act
+    harness.feed(Some(RED), SECOND);
+    let blocked = harness.sent();
+    harness.feed(Some(DARK_RED), ms(20));
+
+    // Assert
+    assert_eq!((blocked, harness.sent()), (vec![], vec![Command::Reset]));
+}
+
+#[test]
+fn exclusion_image_blocks_the_start() {
+    // Arrange
+    let mut harness = Harness::grouped(
+        &[("start_auto_splitter_(0.8).png", RED), ("start_auto_splitter_2_(0.99)_{x}.png", RED), ("1.png", GREEN)],
+        defaults(),
+    );
+
+    // Act
+    harness.feed(Some(RED), SECOND);
+    let blocked = harness.sent();
+    harness.feed(Some(DARK_RED), ms(20));
+
+    // Assert
+    assert_eq!((blocked, harness.sent()), (vec![], vec![Command::Start]));
+}
+
+#[test]
+fn skip_split_skips_a_dummy_with_an_exclusion_image() {
+    // Arrange
+    let mut harness =
+        Harness::grouped(&[("1_a_{d}.png", RED), ("1_b_{x}.png", GREEN), ("2.png", RED), ("3.png", BLUE)], defaults());
+    harness.start();
+    harness.feed(Some(BLACK), ms(10));
+
+    // Act
+    harness.skip(false);
+
+    // Assert
+    assert_eq!((harness.sent(), harness.current_filename()), (vec![Command::Skip], Some("3.png")));
+}

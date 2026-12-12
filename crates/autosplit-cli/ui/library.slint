@@ -20,6 +20,8 @@ export struct LibraryStep {
     pause: string,
     dummy: bool,
     below: bool,
+    // An exclusion image, which dummy and below don't apply to
+    exclude: bool,
     // A fade split's color and fade time, or empty
     fade: string,
     // Its comparison method when it isn't L2 Norm, or empty, shown next to its name
@@ -87,7 +89,7 @@ component Settings inherits VerticalLayout {
     in property <bool> two-columns;
     // Named like the split form's checkboxes. The profile has none to default to, so without any
     // it's None.
-    property <string> flags: (root.step.dummy ? "Dummy" : "") + (root.step.dummy && root.step.below ? ", " : "") + (root.step.below ? "Below threshold" : "") + ((root.step.dummy || root.step.below) && root.step.fade != "" ? ", " : "") + (root.step.fade != "" ? "Fade to " + root.step.fade : "");
+    property <string> flags: root.step.exclude ? "Exclusion image" : ((root.step.dummy ? "Dummy" : "") + (root.step.dummy && root.step.below ? ", " : "") + (root.step.below ? "Below threshold" : "") + ((root.step.dummy || root.step.below) && root.step.fade != "" ? ", " : "") + (root.step.fade != "" ? "Fade to " + root.step.fade : ""));
     alignment: start;
     spacing: 1px;
 

@@ -397,15 +397,21 @@ fn png_images(folder: &Path) -> Vec<PathBuf> {
     user_files(folder).unwrap_or_default().into_iter().filter(|path| paths::is_png(path)).collect()
 }
 
-/// Shows `rows` of live, highest and threshold in a similarity viewer's model. Only the rows that
-/// changed are set, so the rows aren't made again for every frame.
-fn show_similarity_rows(model: &VecModel<SimilarityRow>, rows: impl IntoIterator<Item = [String; 3]>) {
-    let row = |[live, highest, threshold]: [String; 3]| SimilarityRow {
+/// Shows `rows` of live, highest and threshold in a similarity viewer's model, with which are
+/// exclusion images' in `exclusions`. Only the rows that changed are set, so the rows aren't made
+/// again for every frame.
+fn show_similarity_rows(
+    model: &VecModel<SimilarityRow>,
+    rows: impl IntoIterator<Item = [String; 3]>,
+    exclusions: &[bool],
+) {
+    let row = |(index, [live, highest, threshold]): (usize, [String; 3])| SimilarityRow {
         live: live.into(),
         highest: highest.into(),
         threshold: threshold.into(),
+        exclusion: exclusions.get(index).copied().unwrap_or_default(),
     };
-    let rows: Vec<SimilarityRow> = rows.into_iter().map(row).collect();
+    let rows: Vec<SimilarityRow> = rows.into_iter().enumerate().map(row).collect();
     if rows.len() != model.row_count() {
         return model.set_vec(rows);
     }
@@ -1565,7 +1571,7 @@ impl Gui {
             main.set_reset_live(reset_live.into());
             main.set_reset_highest(reset_highest.into());
             main.set_reset_threshold(reset_threshold.into());
-            show_similarity_rows(&self.group_rows, window.group_rows);
+            show_similarity_rows(&self.group_rows, window.group_rows, &window.group_exclusions);
             main.set_image_loop(window.image_loop.into());
             main.set_start_image_status(window.start_status.into());
             let [start, reset, skip, undo, next, previous] = texts.buttons;
