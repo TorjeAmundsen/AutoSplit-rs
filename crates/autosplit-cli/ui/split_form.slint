@@ -427,6 +427,8 @@ export component SplitFormPanel inherits VerticalLayout {
 
             CheckBox {
                 text: "Delay";
+                // An exclusion image never acts, so it never waits either
+                enabled: !SplitValues.exclude;
                 checked <=> SplitValues.has-delay;
                 toggled => { root.split-edited(SplitField.delay); }
 
@@ -443,6 +445,7 @@ export component SplitFormPanel inherits VerticalLayout {
                 minimum: 0;
                 maximum: 600000;
                 step: 100;
+                enabled: !SplitValues.exclude;
                 generation: SplitValues.generation;
                 value <=> SplitValues.delay;
                 edited => {
@@ -537,7 +540,7 @@ export component SplitFormPanel inherits VerticalLayout {
 
                 Tooltip {
                     Tip {
-                        text: "Never splits. While it matches, the splits compared together with it can't split, like a map icon that's on screen everywhere but where the split is. Tick Same split as the one above to compare it with the split above. Dummy and Split below threshold don't apply to it, and a fade split can't be one.";
+                        text: "Never splits. While it matches, the splits compared together with it can't split, like a map icon that's on screen everywhere but where the split is. Tick Same split as the one above to compare it with the split above. Dummy, Split below threshold and Delay don't apply to it, and a fade split can't be one.";
                     }
                 }
             }
