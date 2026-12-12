@@ -236,7 +236,7 @@ Test Its Group, beside the file name, compares the image together with the other
 
 - The split image becomes a 2x2 grid of the group's images, and Live, Highest and Threshold become a row for each, like the main window's similarity viewer. They're numbered in the order they're compared.
 - Like in a run, the first image that matches acts, and the others stop with it. So when the wrong image matches early, you see it act instead of the right one. Start Over waits for a match again.
-- The kept frames say which image they're of, like Image 2, Split: 0.962. A `{b}` image that reached its threshold keeps its frame, and another image can still act before it drops back below.
+- The kept frames say which image they're of, like Image 2, Split: 0.962. A `{b}` image that reached its threshold keeps its frame, and another image can still act before it drops back below. When an exclusion image blocks a match, the first blocked frame is kept, like Image 1, Blocked by exclusion 2: 0.962.
 - An [exclusion image](#exclusion-images) never acts, and its row is named Exclusion. When an image matches while an exclusion image is at its threshold, the line next to Start Over says which one blocked it. Opened alone, an exclusion image says whether it would block on the live frame.
 - When another image of the group can't be loaded, like a fully transparent one, nothing is tested and the message names that image. Turn off Test Its Group to test the opened image alone.
 - It stays on for the next image that has a group. The images reload when any of their files changes, or when an image joins or leaves the group, like when Make Split Images saves one under a new name.

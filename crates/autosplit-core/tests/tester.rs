@@ -621,3 +621,16 @@ fn exclusion_image_alone_never_acts_and_says_whether_it_would_block() {
         )
     );
 }
+
+#[test]
+fn a_blocked_match_keeps_its_first_frame() {
+    // Arrange
+    let mut harness = Harness::group(&[("1_a_(0.8).png", RED), ("1_b_(0.99)_{x}.png", RED)], 0);
+
+    // Act: blocked on every red frame, then it splits
+    harness.feed(Some(RED), ms(100));
+    harness.feed(Some(DARK_RED), ms(20));
+
+    // Assert
+    assert_eq!(harness.captions(), ["Image 1, Blocked by exclusion 2: 1.000", "Image 1, Split: 0.892"]);
+}

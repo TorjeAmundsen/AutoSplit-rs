@@ -322,6 +322,7 @@ pub fn trigger_caption(tester: &Tester, trigger: &Trigger) -> String {
         TriggerKind::DroppedBelow => format!("Dropped below: {similarity}"),
         TriggerKind::Acted { delay } if delay > 0 => format!("{acted} +{delay} ms: {similarity}"),
         TriggerKind::Acted { .. } => format!("{acted}: {similarity}"),
+        TriggerKind::Blocked { by } => format!("Blocked by exclusion {}: {similarity}", by + 1),
     };
     if tester.grouped() { format!("Image {}, {caption}", trigger.slot + 1) } else { caption }
 }

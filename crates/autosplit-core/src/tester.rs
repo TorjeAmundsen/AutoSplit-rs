@@ -36,6 +36,9 @@ pub enum TriggerKind {
     /// The image did its action on this frame: split, start, reset, pause, or move on for a
     /// dummy. `delay` is the delay it waited for, in milliseconds.
     Acted { delay: i64 },
+    /// The image matched, but exclusion image `by` was at its threshold and blocked it. Kept when
+    /// a block starts, not on every frame it lasts.
+    Blocked { by: usize },
 }
 
 /// A frame that triggered an image.
@@ -308,7 +311,7 @@ impl Tester {
         // Like the runner: the first image that matches acts, unless an exclusion image blocks it.
         // The ones after it are only read.
         let mut matched = None;
-        self.blocked = None;
+        let was_blocked = self.blocked.take().is_some();
         for index in 0..self.slots.len() {
             let (threshold, below) = (self.threshold_of(index), self.below_of(index));
             let slot = &mut self.slots[index];
@@ -327,7 +330,11 @@ impl Tester {
                 Step::Matched { dropped_below: false } => TriggerKind::Reached,
                 Step::Matched { dropped_below: true } => TriggerKind::DroppedBelow,
             };
-            if blocker.is_some() {
+            if let Some(by) = blocker {
+                if self.blocked.is_none() && !was_blocked {
+                    let frame = capture.map(|capture| capture.view.to_image());
+                    self.triggers.push(Trigger { kind: TriggerKind::Blocked { by }, slot: index, similarity, frame });
+                }
                 self.blocked = blocker;
             } else {
                 matched = Some((index, kind));
