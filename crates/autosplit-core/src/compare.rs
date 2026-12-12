@@ -121,8 +121,8 @@ pub struct SourceFeatures {
     /// Made by the first SSIM comparison, since it takes a few bytes for every pixel and most
     /// images never compare by SSIM. Boxed, so images that don't aren't bigger for it either.
     ssim: OnceLock<Box<SsimSource>>,
-    /// Made by the first Edges comparison, for the same reasons. It takes more: 12 to 16 bytes
-    /// for every pixel around the visible part.
+    /// Made by the first Edges comparison, for the same reasons. It takes more: 8 to 13 bytes
+    /// for every pixel around the visible part, 8 or 9 for most masks.
     edges: OnceLock<Box<EdgesSource>>,
 }
 

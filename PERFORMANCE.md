@@ -8,23 +8,23 @@ Cost of one comparison, including the resize from a 1920x1080 capture. Median of
 | Opaque | Histograms | 67 us | 191 us |
 | Opaque | pHash | 48 us | 173 us |
 | Opaque | SSIM | 130 us | n/a |
-| Opaque | Edges | 146 us | n/a |
+| Opaque | Edges | 97 us | n/a |
 | Masked, large visible area (compared at 887x499) | L2 norm | 48 us | 519 us |
 | Masked, large visible area | Histograms | 69 us | 885 us |
 | Masked, large visible area | pHash | 82 us | 3083 us |
 | Masked, large visible area | SSIM | 147 us | n/a |
-| Masked, large visible area | Edges | 174 us | n/a |
+| Masked, large visible area | Edges | 105 us | n/a |
 | Masked, small visible area (real AutoMask reset image) | L2 norm | 2.1 us | 159 us |
 | Masked, small visible area | Histograms | 4.2 us | 276 us |
 | Masked, small visible area | pHash | 13 us | 1138 us |
 | Masked, small visible area | SSIM | 16 us | n/a |
-| Masked, small visible area | Edges | 20 us | n/a |
+| Masked, small visible area | Edges | 12 us | n/a |
 
 The images are `opaque_bgr_320x240.png` and `mask_binary_1280x720_(0.9).png` in `tests/fixtures/synthetic`, and `reset_(0.96)_[0.1].png` in `tests/fixtures/real`.
 
 AutoSplit-rs is faster because masked images only resize and compare their visible pixels, nothing is allocated per frame, histograms and hashes are computed once at load, and a split image and reset image of the same size share one resize. The sums of the L2 norm, SSIM, Edges and fade images, Edges' blur, and pHash's shrinking, use AVX2 or SSE4.1 when the CPU has them. About 28 us of every opaque row is the resize of the capture.
 
-SSIM works out the split image's side of every window on the image's first SSIM comparison, which takes about 0.1 to 0.4 ms more, once. Images that don't compare by SSIM never do it. Edges does the same with the split image's blur and gradients, which takes about 0.5 to 2 ms more, once.
+SSIM works out the split image's side of every window on the image's first SSIM comparison, which takes about 0.1 to 0.4 ms more, once. Images that don't compare by SSIM never do it. Edges does the same with the split image's blur and gradients, which takes about 0.1 to 0.6 ms more, once.
 
 pHash shrinks the image to 8x8 first. For a masked image that only reads the visible pixels too: a hidden pixel counts as 0, and adding 0 changes no sum.
 
