@@ -134,8 +134,8 @@ pub fn fade_time_from_filename(filename: &str) -> Option<i64> {
 }
 
 /// `{dbpfx}`: dummy, below threshold, pause, fade and exclusion flags. `m` is a legacy flag that's
-/// ignored. Any other character, or dummy combined with pause, invalidates all flags. With `x`,
-/// the others are ignored, since they're about what an image does when it acts.
+/// ignored. Any other character, or dummy combined with pause without `x`, invalidates all flags.
+/// With `x`, the others are ignored, since they're about what an image does when it acts.
 pub fn flags_from_filename(filename: &str) -> u32 {
     parse_flags(filename).map(applied_flags).unwrap_or(0)
 }
@@ -143,6 +143,11 @@ pub fn flags_from_filename(filename: &str) -> u32 {
 /// The flags that apply: only `x` when it's there.
 fn applied_flags(flags: u32) -> u32 {
     if flags & EXCLUDE_FLAG != 0 { EXCLUDE_FLAG } else { flags }
+}
+
+/// Whether `x` drops other flags written with it.
+fn ignored_by_exclusion(flags: u32) -> bool {
+    applied_flags(flags) != flags
 }
 
 /// The flags as written, before `x` drops the others.
@@ -162,7 +167,8 @@ fn parse_flags(filename: &str) -> Result<u32, FilenameWarning> {
             _ => return Err(FilenameWarning::InvalidFlag { flags: raw.to_owned(), invalid: c }),
         }
     }
-    if flags & DUMMY_FLAG != 0 && flags & PAUSE_FLAG != 0 {
+    // With x, dummy and pause are ignored, so they can't clash
+    if flags & DUMMY_FLAG != 0 && flags & PAUSE_FLAG != 0 && flags & EXCLUDE_FLAG == 0 {
         return Err(FilenameWarning::DummyAndPause { flags: raw.to_owned() });
     }
     Ok(flags)
@@ -377,7 +383,7 @@ pub fn filename_warnings(filename: &str) -> Vec<FilenameWarning> {
     }
     match flags {
         Err(warning) => warnings.push(warning),
-        Ok(flags) if applied_flags(flags) != flags => {
+        Ok(flags) if ignored_by_exclusion(flags) => {
             let flags = raw_value(filename, '{', '}').unwrap_or_default().to_owned();
             warnings.push(FilenameWarning::ExclusionWithFlags { flags });
         }
@@ -474,7 +480,7 @@ pub fn name_parts(filename: &str) -> Vec<NamePart> {
         let (meaning, ignored) = match (kind, warning(setting)) {
             (_, Some(warning)) => (format!("ignored: {warning}"), true),
             (PartKind::Flags, None) => match parse_flags(&lower) {
-                Ok(flags) if applied_flags(flags) != flags => {
+                Ok(flags) if ignored_by_exclusion(flags) => {
                     let warning = FilenameWarning::ExclusionWithFlags { flags: raw.to_owned() };
                     (format!("{}; the others are ignored: {warning}", flags_meaning(applied_flags(flags))), false)
                 }

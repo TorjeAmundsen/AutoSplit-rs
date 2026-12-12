@@ -3,8 +3,8 @@
 
 use autosplit_core::compare::ComparisonMethod;
 use autosplit_core::filename::{
-    FilenameWarning, NameError, RESET_KEYWORD, START_KEYWORD, Setting, SplitSpec, build_filename,
-    delay_time_from_filename, fade_time_from_filename, filename_warnings, has_keyword, name_parts,
+    EXCLUDE_FLAG, FilenameWarning, NameError, RESET_KEYWORD, START_KEYWORD, Setting, SplitSpec, build_filename,
+    delay_time_from_filename, fade_time_from_filename, filename_warnings, flags_from_filename, has_keyword, name_parts,
     threshold_from_filename, validate_split_name,
 };
 use autosplit_core::split_image::SplitDefaults;
@@ -35,6 +35,7 @@ fn out_of_range(setting: Setting, value: &str) -> Vec<FilenameWarning> {
 #[test_case("x_^5^.png" => vec![FilenameWarning::UnknownComparisonMethod(5)]; "unknown method")]
 #[test_case("x_{dz}.png" => vec![FilenameWarning::InvalidFlag { flags: "dz".into(), invalid: 'z' }]; "invalid flag")]
 #[test_case("x_{dx}.png" => vec![FilenameWarning::ExclusionWithFlags { flags: "dx".into() }]; "exclusion with another flag")]
+#[test_case("x_{dpx}.png" => vec![FilenameWarning::ExclusionWithFlags { flags: "dpx".into() }]; "exclusion with dummy and pause")]
 #[test_case("x_{dp}.png" => vec![FilenameWarning::DummyAndPause { flags: "dp".into() }]; "dummy and pause")]
 #[test_case("boss #2.png" => vec![FilenameWarning::Delimiters { setting: Setting::DelayTime, count: 1 }]; "unclosed delimiter")]
 #[test_case("x_(0.5)_(0.7).png" => vec![FilenameWarning::Delimiters { setting: Setting::Threshold, count: 4 }]; "two thresholds")]
@@ -124,6 +125,14 @@ fn parts(filename: &str) -> Vec<String> {
     name_parts(filename).iter().map(|part| format!("{:?}{}:{}", part.kind, mark(part.ignored), part.text)).collect()
 }
 
+#[test_case("x_{dx}.png" => EXCLUDE_FLAG; "exclusion with another flag")]
+#[test_case("x_{dpx}.png" => EXCLUDE_FLAG; "exclusion with dummy and pause")]
+#[test_case("x_{dp}.png" => 0; "dummy and pause without exclusion")]
+fn exclusion_keeps_only_its_own_flag(filename: &str) -> u32 {
+    // Act, with the expected value checked by test_case
+    flags_from_filename(filename)
+}
+
 #[test]
 fn name_parts_follow_the_parser() {
     // Act
@@ -156,6 +165,7 @@ fn name_parts_follow_the_parser() {
 #[test_case("x_~500~.png" => vec!["Text:x_", "FadeTime!:~500~", "Extension:.png"]; "fade time without the fade flag")]
 #[test_case("boss~2.png" => vec!["Text:boss~2", "Extension:.png"]; "lone tilde")]
 #[test_case("x_{dx}.png" => vec!["Text:x_", "Flags:{dx}", "Extension:.png"]; "exclusion with other flags, which keeps the exclusion")]
+#[test_case("x_{dpx}.png" => vec!["Text:x_", "Flags:{dpx}", "Extension:.png"]; "exclusion with dummy and pause, which keeps the exclusion")]
 #[test_case("x_~500~_{x}.png" => vec!["Text:x_", "FadeTime!:~500~", "Text:_", "Flags:{x}", "Extension:.png"]; "fade time of an exclusion image")]
 fn name_parts_mark_what_the_parser_ignores(filename: &str) -> Vec<String> {
     // Act, with the expected value checked by test_case
