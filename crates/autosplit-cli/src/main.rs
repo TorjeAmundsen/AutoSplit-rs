@@ -279,11 +279,16 @@ fn check(profile_path: &Path, split_dir: Option<PathBuf>) -> Result<()> {
             ImageType::Reset => "reset",
             ImageType::Split => "split",
         };
-        let letters: String =
-            [(image.is_dummy(), 'd'), (image.is_below(), 'b'), (image.is_pause(), 'p'), (image.is_fade(), 'f')]
-                .iter()
-                .filter_map(|(set, flag)| set.then_some(*flag))
-                .collect();
+        let letters: String = [
+            (image.is_dummy(), 'd'),
+            (image.is_below(), 'b'),
+            (image.is_pause(), 'p'),
+            (image.is_fade(), 'f'),
+            (image.is_exclusion(), 'x'),
+        ]
+        .iter()
+        .filter_map(|(set, flag)| set.then_some(*flag))
+        .collect();
         let flags = if letters.is_empty() { String::new() } else { format!("{{{letters}}}") };
         let (method, fade) = match image.fade_color() {
             Some(color) => ("fade", format!("fade to {} in {}ms, ", hex_color(color), image.fade_time_ms())),
