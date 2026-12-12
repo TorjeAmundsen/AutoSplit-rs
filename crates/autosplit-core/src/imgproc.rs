@@ -794,18 +794,30 @@ impl LinearExactAxis {
     }
 }
 
+/// OpenCV's fixed point weights of blue, green and red in gray, in 1/2^`GRAY_SHIFT`.
+const GRAY_SHIFT: u32 = 15;
+const BY: u32 = 3735;
+const GY: u32 = 19235;
+const RY: u32 = 9798;
+
 /// `cv::cvtColor(..., COLOR_BGRA2GRAY)` for 8-bit. Compiled for AVX2 and SSE4.1 as well, picked at
 /// runtime.
 #[multiversion(targets("x86_64+avx2", "x86_64+sse4.1"))]
 pub fn bgra_to_gray(src: &[u8], dst: &mut [u8]) {
-    const SHIFT: u32 = 15;
-    const BY: u32 = 3735;
-    const GY: u32 = 19235;
-    const RY: u32 = 9798;
     for (pixel, out) in src.as_chunks::<4>().0.iter().zip(dst.iter_mut()) {
-        let sum = pixel[0] as u32 * BY + pixel[1] as u32 * GY + pixel[2] as u32 * RY + (1 << (SHIFT - 1));
-        *out = (sum >> SHIFT) as u8;
+        let sum = pixel[0] as u32 * BY + pixel[1] as u32 * GY + pixel[2] as u32 * RY + (1 << (GRAY_SHIFT - 1));
+        *out = (sum >> GRAY_SHIFT) as u8;
     }
+}
+
+/// One pixel of [`bgra_to_gray`], for callers that want it as another type than `u8`. Reads the
+/// pixel as one `u32` and shifts the channels out of it, which vectorizes better than loading
+/// them one by one.
+#[inline(always)]
+pub(crate) fn gray_of(pixel: &[u8; 4]) -> u32 {
+    let bgra = u32::from_le_bytes(*pixel);
+    let (b, g, r) = (bgra & 0xff, bgra >> 8 & 0xff, bgra >> 16 & 0xff);
+    (b * BY + g * GY + r * RY + (1 << (GRAY_SHIFT - 1))) >> GRAY_SHIFT
 }
 
 /// Stretches `view` to `width` x `height` with bilinear filtering, as RGBA for showing on

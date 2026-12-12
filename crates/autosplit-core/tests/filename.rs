@@ -100,7 +100,7 @@ fn unknown_method_warning_lists_every_method() {
     // Assert
     assert_eq!(
         message,
-        "comparison method 5 doesn't exist (0 for L2 Norm, 1 for Histograms, 2 for pHash, 3 for SSIM), so the image compares as 0, which only matches a threshold of 0"
+        "comparison method 5 doesn't exist (0 for L2 Norm, 1 for Histograms, 2 for pHash, 3 for SSIM, 4 for Edges), so the image compares as 0, which only matches a threshold of 0"
     );
 }
 

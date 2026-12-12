@@ -404,7 +404,7 @@ fn compare_frames(split_image: &Path, frames: &Path, fps: f64, profile: Option<&
     let defaults = profile_defaults(profile)?;
     let mut scratch = CompareScratch::default();
     let fade_column = if image.is_fade() { ",fade" } else { "" };
-    println!("frame,file,seconds,l2_norm,histograms,phash,ssim{fade_column}");
+    println!("frame,file,seconds,l2_norm,histograms,phash,ssim,edges{fade_column}");
     for (index, path) in paths.iter().enumerate() {
         let capture = BgraImage::open_png(path).with_context(|| format!("loading {}", path.display()))?;
         let mut similarities: Vec<String> = ComparisonMethod::ALL

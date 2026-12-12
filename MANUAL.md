@@ -159,7 +159,7 @@ Each split has:
 | Field | What it is |
 | --- | --- |
 | Type | Split, Start Image or Reset Image. Start and reset images are named `start_auto_splitter` and `reset`, so their name can't be changed. A preset can have up to 4 of each. |
-| Compare | L2 Norm, Histograms, pHash and SSIM compare the screen with a grab or screenshot, see Default Comparison Method in [Image Settings](#image-settings). A method other than L2 Norm goes in the file name as `^1^`, `^2^` or `^3^`. Fade waits for the screen to fade to a color, see [Fade images](#fade-images). |
+| Compare | L2 Norm, Histograms, pHash, SSIM and Edges compare the screen with a grab or screenshot, see Default Comparison Method in [Image Settings](#image-settings). A method other than L2 Norm goes in the file name as `^1^`, `^2^`, `^3^` or `^4^`. Fade waits for the screen to fade to a color, see [Fade images](#fade-images). |
 | Name | The part of the file name after the number. It can't contain `reset` or `start_auto_splitter`, or the characters `#@{}()[]^~`, which file names use for settings. |
 | Color, Fade ms | For a fade split: the color the screen fades to, as a hex code like `#000000`, and about how long the fade takes in milliseconds. |
 | Mask | A PNG that's opaque where the screen is compared. A fade split doesn't need one, and Clear removes it. |
@@ -264,7 +264,7 @@ The defaults for split images whose file names don't set their own.
 
 | Setting | What it does |
 | --- | --- |
-| Default Comparison Method | L2 Norm compares every pixel, fast and fine for most images. Histograms compares the colors wherever they are, for a moving or rotating target, and is good for masked images. pHash compares the overall shape. With masked images, the transparent part is black in both images, so other screens score higher too. Check the threshold against them. SSIM compares the pattern of light and dark around each pixel, in gray. With masked images, it only uses the visible pixels. A matching screen scores lower than with L2 Norm, so set the threshold lower, and check it against the screens around it with the [Live Tester](#live-tester). |
+| Default Comparison Method | L2 Norm compares every pixel, fast and fine for most images. Histograms compares the colors wherever they are, for a moving or rotating target, and is good for masked images. pHash compares the overall shape. With masked images, the transparent part is black in both images, so other screens score higher too. Check the threshold against them. SSIM compares the pattern of light and dark around each pixel, in gray. With masked images, it only uses the visible pixels. A matching screen scores lower than with L2 Norm, so set the threshold lower, and check it against the screens around it with the [Live Tester](#live-tester). Edges compares where the edges are and which way they face, in gray, and not how bright or what color they are. A feed whose black level, contrast, gamma or colors are off still matches, and so can one image for a place whose lighting changes with the time of day. Matching screens usually score above 0.95 and other screens near 0. An image or capture without edges, like a flat color, scores 0, so mask a mostly flat screen down to what's drawn on it. |
 | Default Similarity Threshold | The similarity an image has to reach to split. |
 | Default Delay Time | How long to wait after a match before splitting, in milliseconds. |
 | Default Pause Time | How long to stop comparing after a split, in seconds. It keeps two similar images in a row from splitting at once. |
@@ -311,7 +311,7 @@ A split image's file name can set its own values, which override the defaults fr
 | Pause after the split, in seconds | between square brackets | `[10]` |
 | Delay before splitting, in milliseconds | between hash signs | `#3500#` |
 | Times to split on this image in a row | between at signs | `@3@` |
-| Comparison method: 0 L2 Norm, 1 Histograms, 2 pHash, 3 SSIM | between carets | `^1^` |
+| Comparison method: 0 L2 Norm, 1 Histograms, 2 pHash, 3 SSIM, 4 Edges | between carets | `^1^` |
 | Flags | between curly brackets | `{db}` |
 | Fade time, in milliseconds, for a fade image | between tildes | `~1000~` |
 
@@ -342,7 +342,7 @@ An image with `reset` in its name, as a whole word, resets the timer when it mat
 
 ### Masked images
 
-When only part of the screen is always the same, like text over a changing background, make the rest transparent. Only the parts that aren't transparent are compared. Make Split Images does this with a preset's masks. By hand, take a screenshot and erase the rest in an editor like paint.net or GIMP. L2 Norm, Histograms and SSIM work best for these. pHash works too, but the transparent part is black in both images, so other screens score higher. Check its threshold against them.
+When only part of the screen is always the same, like text over a changing background, make the rest transparent. Only the parts that aren't transparent are compared. Make Split Images does this with a preset's masks. By hand, take a screenshot and erase the rest in an editor like paint.net or GIMP. L2 Norm, Histograms, SSIM and Edges work best for these. Edges only compares a pixel when the 8 pixels around it are visible too, so leave a pixel or two around what the mask shows. pHash works too, but the transparent part is black in both images, so other screens score higher. Check its threshold against them.
 
 ![A screenshot before and after masking: the full picture, then only the small part that tells the split apart, with the rest transparent](docs/masked-image.png)
 
