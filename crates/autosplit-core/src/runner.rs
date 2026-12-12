@@ -330,10 +330,12 @@ pub(crate) fn step(
     }
 }
 
-/// Whether `image` is an exclusion image that blocks the others compared with it: it's at its
-/// threshold.
-pub(crate) fn blocks(image: &SplitImage, similarity: f64, threshold: f64) -> bool {
-    image.is_exclusion() && similarity >= threshold
+/// Which of the images compared together blocks the others on this frame, by its place: the
+/// first exclusion image at its threshold. Each image comes with its similarity, or none when it
+/// wasn't compared, and its threshold. The runner and the Live Tester both decide it here.
+pub(crate) fn blocking<'a>(readings: impl IntoIterator<Item = (&'a SplitImage, Option<f64>, f64)>) -> Option<usize> {
+    (readings.into_iter())
+        .position(|(image, similarity, threshold)| image.is_exclusion() && similarity.is_some_and(|s| s >= threshold))
 }
 
 /// What the runner keeps for the images compared together, borrowed for one comparison.
@@ -381,7 +383,9 @@ fn compare_group(
         })
         .collect();
     let threshold = |slot: usize| images[slot].similarity_threshold(defaults);
-    let excluded = (0..images.len()).any(|slot| blocks(&images[slot], similarities[slot], threshold(slot)));
+    let excluded =
+        blocking(images.iter().enumerate().map(|(slot, image)| (image, Some(similarities[slot]), threshold(slot))))
+            .is_some();
     let mut result = GroupResult { best: 0.0, matched: None, blocked: false };
     for (slot, image) in images.iter().enumerate().filter(|(_, image)| !image.is_exclusion()) {
         let similarity = similarities[slot];
@@ -1032,21 +1036,24 @@ impl Runner {
             self.status.reset_similarity = Some(ResetReading::Disabled);
             return !self.is_running();
         }
+        // Each image's similarity, or none while it's in its pause time
+        let mut similarities = Vec::with_capacity(self.images.reset.len());
+        for (slot, reset) in self.images.reset.iter().enumerate() {
+            let paused = self.within(now, self.reset_pause(reset));
+            similarities.push((!paused).then(|| {
+                self.cache
+                    .get_or_compare(Compared::Reset(slot), || reset.similarity(capture, &defaults, &mut self.scratch))
+            }));
+        }
+        let threshold = |reset: &SplitImage| reset.similarity_threshold(&defaults);
+        let readings = self.images.reset.iter().zip(&similarities);
+        let excluded = blocking(readings.map(|(reset, &similarity)| (reset, similarity, threshold(reset)))).is_some();
         // The best similarity of the images that can reset, with its image's threshold
         let mut best: Option<(f64, f64)> = None;
-        let (mut matched, mut excluded) = (false, false);
-        for (slot, reset) in self.images.reset.iter().enumerate() {
-            if self.within(now, self.reset_pause(reset)) {
-                continue;
-            }
-            let similarity = self
-                .cache
-                .get_or_compare(Compared::Reset(slot), || reset.similarity(capture, &defaults, &mut self.scratch));
-            let threshold = reset.similarity_threshold(&defaults);
-            if reset.is_exclusion() {
-                excluded |= blocks(reset, similarity, threshold);
-                continue;
-            }
+        let mut matched = false;
+        for (slot, reset) in self.images.reset.iter().enumerate().filter(|(_, reset)| !reset.is_exclusion()) {
+            let Some(similarity) = similarities[slot] else { continue };
+            let threshold = threshold(reset);
             if best.is_none_or(|(best, _)| similarity > best) {
                 best = Some((similarity, threshold));
             }

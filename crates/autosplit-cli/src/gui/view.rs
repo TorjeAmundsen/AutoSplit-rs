@@ -13,8 +13,8 @@ use autosplit_core::split_folder::MAX_GROUP_SIZE;
 use autosplit_core::split_image::{SplitContent, SplitImage};
 use autosplit_core::tester::Phase;
 use autosplit_core::text::{
-    InfoCell, WindowTexts, decimal, decimal_or_dash, tester_ignored, tester_info, tester_noise, tester_rows,
-    tester_status, trigger_caption, window_texts,
+    InfoCell, SimilarityTexts, WindowTexts, decimal, decimal_or_dash, tester_ignored, tester_info, tester_noise,
+    tester_rows, tester_status, trigger_caption, window_texts,
 };
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
@@ -90,9 +90,7 @@ pub struct TesterTexts {
     /// Shown instead of the live preview.
     pub live_message: String,
     /// With several images, the live, highest and threshold of each, else nothing.
-    pub rows: Vec<[String; 3]>,
-    /// Which of `rows` are exclusion images'.
-    pub exclusions: Vec<bool>,
+    pub rows: Vec<SimilarityTexts>,
     /// The image has a group, so Test Its Group can be turned on.
     pub can_group: bool,
 }
@@ -401,7 +399,6 @@ impl GuiView {
             ),
             live_message,
             rows: if tester.grouped() { tester_rows(tester, snapshot.receiving) } else { Vec::new() },
-            exclusions: tester.slots().iter().map(|slot| slot.image().is_exclusion()).collect(),
             can_group: snapshot.tester_can_group,
         };
         if shown.texts.as_ref() != Some(&texts) {

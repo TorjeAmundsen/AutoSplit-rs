@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::compare::CompareScratch;
 use crate::fade::FadeTracker;
 use crate::image::BgraImage;
-use crate::runner::{Captured, Step, blocks, interval, next_grid_tick, step};
+use crate::runner::{Captured, Step, blocking, interval, next_grid_tick, step};
 use crate::split_image::{ImageType, LoadError, SplitDefaults, SplitImage};
 
 /// Where the tester is in the images' trigger sequence.
@@ -97,8 +97,8 @@ pub struct Tester {
     triggers: Vec<Trigger>,
     /// Counts [`Tester::rearm`]s, which clear the kept frames.
     generation: u64,
-    /// On the last frame, an image matched, but an exclusion image blocked it.
-    blocked: bool,
+    /// On the last frame, an image matched, but the exclusion image here blocked it.
+    blocked: Option<usize>,
 }
 
 impl Tester {
@@ -135,7 +135,7 @@ impl Tester {
             phase: Phase::Waiting,
             triggers: Vec::new(),
             generation: 0,
-            blocked: false,
+            blocked: None,
         })
     }
 
@@ -199,17 +199,9 @@ impl Tester {
         self.phase
     }
 
-    /// On the last frame, an image matched, but an exclusion image blocked it.
-    pub fn blocked(&self) -> bool {
+    /// On the last frame, an image matched, but the exclusion image here blocked it.
+    pub fn blocked(&self) -> Option<usize> {
         self.blocked
-    }
-
-    /// The first exclusion image at its threshold on the last frame, which blocks the others.
-    pub fn blocking(&self) -> Option<usize> {
-        (0..self.slots.len()).find(|&index| {
-            let slot = &self.slots[index];
-            slot.similarity.is_some_and(|similarity| blocks(&slot.image, similarity, self.threshold_of(index)))
-        })
     }
 
     /// The first image that's waiting to drop back below its threshold.
@@ -309,14 +301,14 @@ impl Tester {
             slot.highest = Some(slot.highest.map_or(similarity, |highest| highest.max(similarity)));
         }
         let similarity_of = |slot: &Slot| slot.similarity.unwrap_or_default();
-        let excluded = (0..self.slots.len()).any(|index| {
-            let slot = &self.slots[index];
-            blocks(&slot.image, similarity_of(slot), self.threshold_of(index))
-        });
+        // A lost capture compares as 0, like in a run
+        let readings = (self.slots.iter().enumerate())
+            .map(|(index, slot)| (&slot.image, Some(similarity_of(slot)), self.threshold_of(index)));
+        let blocker = blocking(readings);
         // Like the runner: the first image that matches acts, unless an exclusion image blocks it.
         // The ones after it are only read.
         let mut matched = None;
-        self.blocked = false;
+        self.blocked = None;
         for index in 0..self.slots.len() {
             let (threshold, below) = (self.threshold_of(index), self.below_of(index));
             let slot = &mut self.slots[index];
@@ -335,8 +327,8 @@ impl Tester {
                 Step::Matched { dropped_below: false } => TriggerKind::Reached,
                 Step::Matched { dropped_below: true } => TriggerKind::DroppedBelow,
             };
-            if excluded {
-                self.blocked = true;
+            if blocker.is_some() {
+                self.blocked = blocker;
             } else {
                 matched = Some((index, kind));
             }

@@ -101,5 +101,18 @@ fn grouped() -> Status {
 #[test_case(status(), true => [["0.412", "0.951", "0.930"], ["-", "-", "-"], ["-", "-", "-"], ["-", "-", "-"]]; "start image")]
 fn group_rows(status: Status, capture: bool) -> [[String; 3]; 4] {
     // Act, with the expected value checked by test_case
-    window_texts(&status, NOW, "", capture, true).group_rows
+    window_texts(&status, NOW, "", capture, true).group_rows.map(|row| row.values)
+}
+
+#[test]
+fn group_rows_say_which_images_are_exclusion_images() {
+    // Arrange: the second image is one
+    let mut status = grouped();
+    status.group[1].exclusion = true;
+
+    // Act
+    let rows = window_texts(&status, NOW, "", true, true).group_rows;
+
+    // Assert
+    assert_eq!(rows.map(|row| row.exclusion), [false, true, false, false]);
 }

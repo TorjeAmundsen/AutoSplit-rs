@@ -90,6 +90,14 @@ pub fn status_line(status: &Status, now: Duration, idle: &str, capture: bool) ->
     line
 }
 
+/// A similarity viewer row of one image: its live, highest and threshold, and whether it's an
+/// exclusion image, which the row's name says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SimilarityTexts {
+    pub values: [String; 3],
+    pub exclusion: bool,
+}
+
 /// The texts of AutoSplit's main window for a run's status.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowTexts {
@@ -104,9 +112,7 @@ pub struct WindowTexts {
     /// The similarity viewer's current image rows when split images are grouped: live,
     /// highest and threshold of each image in the group. The first row is the start image
     /// while it's shown.
-    pub group_rows: [[String; 3]; MAX_GROUP_SIZE],
-    /// Which of `group_rows` are exclusion images'.
-    pub group_exclusions: [bool; MAX_GROUP_SIZE],
+    pub group_rows: [SimilarityTexts; MAX_GROUP_SIZE],
     pub image_loop: String,
     pub start_status: String,
 }
@@ -130,9 +136,12 @@ pub fn window_texts(status: &Status, now: Duration, idle: &str, capture: bool, p
     let live = |similarity: Option<f64>| decimal_or_dash(if capture { similarity } else { None });
     let current = [live(status.similarity), decimal_or_dash(status.highest), decimal_or_dash(status.threshold)];
     let group_rows = std::array::from_fn(|slot| match status.group.get(slot) {
-        Some(reading) => [live(reading.similarity), decimal_or_dash(reading.highest), decimal(reading.threshold)],
-        None if slot == 0 && status.group.is_empty() => current.clone(),
-        None => ["-".into(), "-".into(), "-".into()],
+        Some(reading) => SimilarityTexts {
+            values: [live(reading.similarity), decimal_or_dash(reading.highest), decimal(reading.threshold)],
+            exclusion: reading.exclusion,
+        },
+        None if slot == 0 && status.group.is_empty() => SimilarityTexts { values: current.clone(), exclusion: false },
+        None => SimilarityTexts { values: ["-".into(), "-".into(), "-".into()], exclusion: false },
     });
     let [current_live, current_highest, current_threshold] = current;
     let reset = |live: String| [live, decimal_or_dash(status.reset_highest), decimal_or_dash(status.reset_threshold)];
@@ -153,7 +162,6 @@ pub fn window_texts(status: &Status, now: Duration, idle: &str, capture: bool, p
         current_message,
         table: [current_live, current_highest, current_threshold, reset_live, reset_highest, reset_threshold],
         group_rows,
-        group_exclusions: std::array::from_fn(|slot| status.group.get(slot).is_some_and(|reading| reading.exclusion)),
         image_loop: status.loop_position.map_or("N/A".into(), |(at, of)| format!("{at}/{of}")),
         start_status: match status.start_status {
             StartStatus::NotFound => "not found",
@@ -259,12 +267,15 @@ fn acts_note(tester: &Tester) -> String {
 
 /// The Live Tester's live, highest and threshold of each of its images. Without a frame
 /// `receiving`, the live similarities show as `-`.
-pub fn tester_rows(tester: &Tester, receiving: bool) -> Vec<[String; 3]> {
+pub fn tester_rows(tester: &Tester, receiving: bool) -> Vec<SimilarityTexts> {
     let slots = tester.slots().iter().enumerate();
     slots
         .map(|(index, slot)| {
             let live = slot.similarity().filter(|_| receiving);
-            [decimal_or_dash(live), decimal_or_dash(slot.highest()), decimal(tester.threshold_of(index))]
+            SimilarityTexts {
+                values: [decimal_or_dash(live), decimal_or_dash(slot.highest()), decimal(tester.threshold_of(index))],
+                exclusion: slot.image().is_exclusion(),
+            }
         })
         .collect()
 }
@@ -358,7 +369,7 @@ fn fade_at_threshold(tester: &Tester) -> Option<usize> {
 /// [`tester_status`] for several images.
 fn group_status(tester: &Tester) -> String {
     let number = |slot: usize| slot + 1;
-    if let (true, Some(blocking)) = (tester.blocked(), tester.blocking()) {
+    if let Some(blocking) = tester.blocked() {
         return format!(
             "An image matched, but exclusion image {} is at its threshold and blocks it. Waiting for an image to match while it's below.",
             number(blocking)
