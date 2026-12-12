@@ -346,6 +346,20 @@ fn exclusion_images_need_an_image_to_block(names: &[&str], excluded: &[usize]) -
     split_problems(&draft)
 }
 
+#[test_case(1 => vec![(1, "A fade split can't be an exclusion image. Untick Exclusion image, or compare it by a screenshot.".to_owned())]; "the exclusion image")]
+#[test_case(0 => Vec::<(usize, String)>::new(); "the split it blocks")]
+fn a_fade_split_cant_be_an_exclusion_image(fade: usize) -> Vec<(usize, String)> {
+    // Arrange
+    let mut draft = grouped(&["Boss", "+Icon"]);
+    draft.edit_split(1, SplitEdit::Exclude(true));
+
+    // Act
+    draft.edit_split(fade, SplitEdit::Compare(CompareBy::Fade));
+
+    // Assert, with the expected value checked by test_case
+    split_problems(&draft)
+}
+
 #[test]
 fn a_preset_of_reset_and_start_images_needs_a_split() {
     // Arrange

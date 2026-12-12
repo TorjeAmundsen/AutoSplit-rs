@@ -903,6 +903,12 @@ fn split_problems(split: &PresetSplit) -> Vec<(Field, String)> {
         let message = format!("The fade time has to be between {MIN_FADE_TIME} and {MAX_FADE_TIME} ms.");
         problems.push((Field::Color, message));
     }
+    // Its image would be the plain color, compared like a screenshot's, which is never meant
+    if split.exclude && split.is_fade() {
+        let message =
+            "A fade split can't be an exclusion image. Untick Exclusion image, or compare it by a screenshot.";
+        problems.push((Field::Group, message.to_owned()));
+    }
     problems
 }
 

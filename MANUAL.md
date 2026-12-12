@@ -166,7 +166,7 @@ Each split has:
 | Screenshot | A PNG of the split's screen, without transparent parts, that its split image is made from, so runners don't have to grab it. Only for consoles whose picture is the same for everyone. Without one, the split is grabbed. A fade split doesn't have one. |
 | Threshold, Delay, Pause | Unticked, they use the profile's default and stay out of the file name. Changing a value ticks it. |
 | Dummy, Split below threshold | The `{d}` and `{b}` flags. |
-| Exclusion image | The `{x}` flag: it never splits, and while it matches, the splits compared together with it can't split. See [Exclusion images](#exclusion-images). Dummy and Split below threshold are grayed out for it. |
+| Exclusion image | The `{x}` flag: it never splits, and while it matches, the splits compared together with it can't split. See [Exclusion images](#exclusion-images). Dummy and Split below threshold are grayed out for it. A fade split can't be one, so it's grayed out for fade splits. |
 | Same split as the one above | Compares the split for the same split as the one above it, so either one matching splits. Up to 4 splits can be together. See [Several images for one split](#several-images-for-one-split). |
 | Starts off | Off until a runner turns it on with Choose Splits, for a split only some runners split on, see [Choosing splits](#choosing-splits). Start and reset images and the final split are always on, and dummies and splits compared with the one above go with their split, so it's grayed out for them. |
 | Savestate and instructions | For Copy Savestates and Savestate Instructions. A fade split doesn't have them, since its image comes from its color. |

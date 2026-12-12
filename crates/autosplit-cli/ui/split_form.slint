@@ -530,6 +530,8 @@ export component SplitFormPanel inherits VerticalLayout {
 
             CheckBox {
                 text: "Exclusion image";
+                // A fade only splits, so it can't block. Unticking stays possible.
+                enabled: !SplitValues.fade || SplitValues.exclude;
                 checked <=> SplitValues.exclude;
                 toggled => { root.split-edited(SplitField.exclude); }
 
