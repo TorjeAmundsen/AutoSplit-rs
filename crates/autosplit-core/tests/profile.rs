@@ -74,7 +74,8 @@ fn saved_profile_loads_back_identical() {
         group_split_images: true,
         split_image_grid: true,
         fade_ignore_noise: false,
-        advanced_maker: true,
+        // Not this build's default, so it's written
+        advanced_maker: !UserProfile::default().advanced_maker,
         split_choices: [
             (
                 "Ocarina of Time: Master Quest/Any%".to_owned(),
