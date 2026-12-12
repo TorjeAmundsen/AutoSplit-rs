@@ -3,7 +3,9 @@
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::filename::{FADE_COMPARISONS, FilenameWarning, RESET_KEYWORD, START_KEYWORD, number_prefix};
+use crate::filename::{
+    EXCLUDE_FLAG, FADE_COMPARISONS, FilenameWarning, RESET_KEYWORD, START_KEYWORD, flags_from_filename, number_prefix,
+};
 use crate::image::BgraImage;
 use crate::profile::UserProfile;
 use crate::split_image::{self, ImageType, LoadError, LoadWarning, SplitImage};
@@ -91,6 +93,18 @@ pub enum ValidationError {
         "The split images that start with the number {0} have different loop counts. Images compared for the same split need the same @loops@."
     )]
     GroupLoopsDiffer(String),
+    #[error(
+        "'{0}' is an exclusion image, with {{x}}, which blocks the images compared for the same split. That needs Compare images with the same number for one split turned on in Settings."
+    )]
+    ExclusionNeedsGrouping(String),
+    #[error(
+        "The split images that start with the number {0} are all exclusion images, with {{x}}. A split needs an image without it, which the exclusion images block. Remove {{x}} from one, or add an image with that number without it."
+    )]
+    OnlyExclusionImages(String),
+    #[error(
+        "The images with the keyword '{0}' are all exclusion images, with {{x}}. One needs to be without it, which the exclusion images block. Remove {{x}} from one, or add an image with that keyword without it."
+    )]
+    OnlyExclusionKeywordImages(&'static str),
     #[error(
         "With their @loops@, the split images make {0} splits. A run can have up to {MAX_RUN_SPLITS}, so a loop count is probably mistyped."
     )]
@@ -193,13 +207,24 @@ fn validate(mut set: SplitSet, context: &ValidationContext) -> Result<SplitSet, 
     if let Some(error) = set.start.iter().chain(&set.reset).find_map(SplitImage::load_error) {
         return Err(ValidationError::InvalidImage(error.clone()));
     }
-    for (images, keyword) in [(&set.start, START_KEYWORD), (&set.reset, RESET_KEYWORD)] {
+    let mut all = set.start.iter().chain(&set.reset).chain(&set.splits);
+    if !context.group_split_images
+        && let Some(image) = all.find(|image| image.is_exclusion())
+    {
+        return Err(ValidationError::ExclusionNeedsGrouping(image.display_name()));
+    }
+    for (images, keyword) in [(&mut set.start, START_KEYWORD), (&mut set.reset, RESET_KEYWORD)] {
         if images.len() > 1 && !context.group_split_images {
             return Err(ValidationError::MultipleKeywordImages(keyword));
         }
         if images.len() > MAX_GROUP_SIZE {
             return Err(ValidationError::TooManyKeywordImages(keyword));
         }
+        if !images.is_empty() && images.iter().all(SplitImage::is_exclusion) {
+            return Err(ValidationError::OnlyExclusionKeywordImages(keyword));
+        }
+        // Stable, so the others stay in name order
+        images.sort_by_key(SplitImage::is_exclusion);
     }
     if !set.start.is_empty() && !context.split_hotkey_set && context.hotkeys_needed {
         return Err(ValidationError::StartWithoutSplitHotkey);
@@ -225,7 +250,8 @@ fn validate(mut set: SplitSet, context: &ValidationContext) -> Result<SplitSet, 
 }
 
 /// The ranges of `splits` compared for the same split. Grouping by number sorts `splits` by
-/// number, then name: "1_a.png" and "01_b.png" are both 1.
+/// number, then name: "1_a.png" and "01_b.png" are both 1. A group's exclusion images go after
+/// its other images, so the first image of every group is one that can split.
 fn group_splits(splits: &mut [SplitImage], by_number: bool) -> Result<Vec<Range<usize>>, ValidationError> {
     if !by_number {
         return Ok((0..splits.len()).map(|index| index..index + 1).collect());
@@ -241,7 +267,7 @@ fn group_splits(splits: &mut [SplitImage], by_number: bool) -> Result<Vec<Range<
         (significant.len(), significant)
     }
     // Stable, so images with the same number stay in name order
-    splits.sort_by(|a, b| number(a).cmp(&number(b)));
+    splits.sort_by(|a, b| (number(a), a.is_exclusion()).cmp(&(number(b), b.is_exclusion())));
 
     let mut groups = Vec::new();
     for group in splits.chunk_by(|a, b| number(a) == number(b)) {
@@ -249,7 +275,11 @@ fn group_splits(splits: &mut [SplitImage], by_number: bool) -> Result<Vec<Range<
         if group.len() > MAX_GROUP_SIZE {
             return Err(ValidationError::GroupTooLarge(digits(first).to_owned()));
         }
-        if group.iter().any(|image| image.loops != first.loops) {
+        if first.is_exclusion() {
+            return Err(ValidationError::OnlyExclusionImages(digits(first).to_owned()));
+        }
+        // An exclusion image never splits, so its loops don't count
+        if group.iter().any(|image| !image.is_exclusion() && image.loops != first.loops) {
             return Err(ValidationError::GroupLoopsDiffer(digits(first).to_owned()));
         }
         let start = groups.last().map_or(0, |previous: &Range<usize>| previous.end);
@@ -284,11 +314,13 @@ pub fn group_paths(path: &Path) -> Vec<PathBuf> {
             && (image_type != ImageType::Split || significant_number(&other_name) == number)
             && reads_as_png(other)
     };
-    let group: Vec<PathBuf> =
+    let mut group: Vec<PathBuf> =
         user_files(folder).unwrap_or_default().into_iter().filter(|other| in_group(other)).collect();
     if group.len() > MAX_GROUP_SIZE || !group.iter().any(|other| other == path) {
         return alone;
     }
+    // Exclusion images last, like a run compares them. Stable, so the others stay in name order.
+    group.sort_by_key(|other| lowercase_name(other).is_some_and(|name| flags_from_filename(&name) & EXCLUDE_FLAG != 0));
     group
 }
 

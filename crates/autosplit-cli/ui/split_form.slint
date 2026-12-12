@@ -5,7 +5,7 @@ import { CheckBox } from "std-widgets.slint";
 import { Button, ComboBox, Label, SpinBox, TextArea, TextField, Theme, Tip } from "widgets.slint";
 
 // A field of the split form, which says it was edited. Its value is in its property.
-export enum SplitField { name, kind, compare, color, fade-time, threshold, delay, pause, dummy, below, with-previous, off, instructions }
+export enum SplitField { name, kind, compare, color, fade-time, threshold, delay, pause, dummy, below, exclude, with-previous, off, instructions }
 
 // What the form shows of the selected split besides its fields, while editing.
 export struct SplitForm {
@@ -95,6 +95,7 @@ export global SplitValues {
     in-out property <float> pause;
     in-out property <bool> dummy;
     in-out property <bool> below;
+    in-out property <bool> exclude;
     in-out property <bool> with-previous;
     in-out property <bool> off;
     in-out property <string> instructions;
@@ -426,6 +427,8 @@ export component SplitFormPanel inherits VerticalLayout {
 
             CheckBox {
                 text: "Delay";
+                // An exclusion image never acts, so it never waits either
+                enabled: !SplitValues.exclude;
                 checked <=> SplitValues.has-delay;
                 toggled => { root.split-edited(SplitField.delay); }
 
@@ -442,6 +445,7 @@ export component SplitFormPanel inherits VerticalLayout {
                 minimum: 0;
                 maximum: 600000;
                 step: 100;
+                enabled: !SplitValues.exclude;
                 generation: SplitValues.generation;
                 value <=> SplitValues.delay;
                 edited => {
@@ -498,6 +502,8 @@ export component SplitFormPanel inherits VerticalLayout {
             CheckBox {
                 width: root.label-width;
                 text: "Dummy";
+                // An exclusion image never acts, so it's neither
+                enabled: !SplitValues.exclude;
                 checked <=> SplitValues.dummy;
                 toggled => { root.split-edited(SplitField.dummy); }
 
@@ -510,12 +516,31 @@ export component SplitFormPanel inherits VerticalLayout {
 
             CheckBox {
                 text: "Split below threshold";
+                enabled: !SplitValues.exclude;
                 checked <=> SplitValues.below;
                 toggled => { root.split-edited(SplitField.below); }
 
                 Tooltip {
                     Tip {
                         text: SplitValues.fade ? "Split when the color goes away after the fade, like when the next area shows" : "Split when the similarity drops back below the threshold after reaching it, like when a screen goes away";
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: 24px;
+
+            CheckBox {
+                text: "Exclusion image";
+                // A fade only splits, so it can't block. Unticking stays possible.
+                enabled: !SplitValues.fade || SplitValues.exclude;
+                checked <=> SplitValues.exclude;
+                toggled => { root.split-edited(SplitField.exclude); }
+
+                Tooltip {
+                    Tip {
+                        text: "Never splits. While it matches, the splits compared together with it can't split, like a map icon that's on screen everywhere but where the split is. Tick Same split as the one above to compare it with the split above. Dummy, Split below threshold and Delay don't apply to it, and a fade split can't be one.";
                     }
                 }
             }

@@ -279,11 +279,16 @@ fn check(profile_path: &Path, split_dir: Option<PathBuf>) -> Result<()> {
             ImageType::Reset => "reset",
             ImageType::Split => "split",
         };
-        let letters: String =
-            [(image.is_dummy(), 'd'), (image.is_below(), 'b'), (image.is_pause(), 'p'), (image.is_fade(), 'f')]
-                .iter()
-                .filter_map(|(set, flag)| set.then_some(*flag))
-                .collect();
+        let letters: String = [
+            (image.is_dummy(), 'd'),
+            (image.is_below(), 'b'),
+            (image.is_pause(), 'p'),
+            (image.is_fade(), 'f'),
+            (image.is_exclusion(), 'x'),
+        ]
+        .iter()
+        .filter_map(|(set, flag)| set.then_some(*flag))
+        .collect();
         let flags = if letters.is_empty() { String::new() } else { format!("{{{letters}}}") };
         let (method, fade) = match image.fade_color() {
             Some(color) => ("fade", format!("fade to {} in {}ms, ", hex_color(color), image.fade_time_ms())),
@@ -465,6 +470,8 @@ fn replay(
     let has_start_image = !initial.start.is_empty();
     runner.arm(initial, Duration::ZERO);
     let mut runs = 0;
+    // Whether an exclusion image ever blocked the start image
+    let mut start_blocked = false;
     if !has_start_image {
         runner.start(reload_to_start()?, Duration::ZERO, Duration::ZERO);
         print(Duration::ZERO, 0, "run started");
@@ -493,6 +500,7 @@ fn replay(
         Compared::follow(&mut compared, runner.status());
         let capture = loaded.as_ref().map(|(index, frame)| Captured { view: frame.view(), sequence: *index as u64 });
         runner.tick(now, capture);
+        start_blocked |= runs == 0 && runner.status().blocked;
         for effect in runner.take_effects() {
             match effect {
                 Effect::Send(command) => {
@@ -539,6 +547,11 @@ fn replay(
             println!(
                 "The start image reached its threshold (best {best} / {threshold}) but, with {{b}}, never dropped \
                  below it again."
+            );
+        } else if start_blocked {
+            println!(
+                "The start image reached its threshold (best {best} / {threshold}), but an exclusion image, with \
+                 {{x}}, was at its own threshold every time and blocked it."
             );
         } else {
             println!("The start image never matched (best {best} / {threshold}).");

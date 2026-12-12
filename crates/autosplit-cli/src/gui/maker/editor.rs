@@ -370,6 +370,7 @@ impl Gui {
             SplitField::Pause => SplitEdit::Pause(values.get_has_pause().then(|| field_value(values.get_pause()))),
             SplitField::Dummy => SplitEdit::Dummy(values.get_dummy()),
             SplitField::Below => SplitEdit::Below(values.get_below()),
+            SplitField::Exclude => SplitEdit::Exclude(values.get_exclude()),
             SplitField::WithPrevious => SplitEdit::WithPrevious(values.get_with_previous()),
             SplitField::Off => SplitEdit::Off(values.get_off()),
             SplitField::Instructions => SplitEdit::Instructions(values.get_instructions().into()),
@@ -495,6 +496,7 @@ impl Gui {
         values.set_pause(split.pause.unwrap_or(pause_default) as f32);
         values.set_dummy(split.dummy);
         values.set_below(split.below);
+        values.set_exclude(split.exclude);
         values.set_with_previous(split.with_previous);
         values.set_off(split.off);
         values.set_instructions(split.instructions.as_str().into());

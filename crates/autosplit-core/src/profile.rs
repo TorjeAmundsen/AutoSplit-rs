@@ -111,6 +111,14 @@ fn is_default_fade_color_tolerance(tolerance: &i64) -> bool {
     *tolerance == DEFAULT_FADE_COLOR_TOLERANCE
 }
 
+/// Developer builds, like `cargo dev`, open Make Split Images in its advanced form, since they're
+/// mostly used to edit the presets.
+const DEFAULT_ADVANCED_MAKER: bool = cfg!(debug_assertions);
+
+fn is_default_advanced_maker(on: &bool) -> bool {
+    *on == DEFAULT_ADVANCED_MAKER
+}
+
 fn is_true(value: &bool) -> bool {
     *value
 }
@@ -177,8 +185,9 @@ pub struct UserProfile {
     #[serde(skip_serializing_if = "is_true")]
     pub fade_ignore_noise: bool,
     /// Not in AutoSplit. Make Split Images shows the split image file names and every button,
-    /// instead of only what making split images needs. Only written when changed.
-    #[serde(skip_serializing_if = "is_default")]
+    /// instead of only what making split images needs. On by default in developer builds, off
+    /// in release builds. Only written when changed.
+    #[serde(skip_serializing_if = "is_default_advanced_maker")]
     pub advanced_maker: bool,
     /// Not in AutoSplit. The splits turned on or off in each preset, by
     /// [`Preset::choice_key`](crate::preset::Preset::choice_key). Only written when there are any.
@@ -228,7 +237,7 @@ impl Default for UserProfile {
             split_image_grid: false,
             fade_color_tolerance: DEFAULT_FADE_COLOR_TOLERANCE,
             fade_ignore_noise: true,
-            advanced_maker: false,
+            advanced_maker: DEFAULT_ADVANCED_MAKER,
             split_choices: BTreeMap::new(),
             unknown: toml::Table::new(),
         }

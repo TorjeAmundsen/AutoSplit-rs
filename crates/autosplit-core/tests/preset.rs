@@ -203,6 +203,7 @@ fn split_keys_are_the_fields_of_a_split() {
         delay: Some(100),
         dummy: true,
         below: true,
+        exclude: true,
         savestate: "deku.gzs".into(),
         instructions: "Load it".into(),
         // Only the editor's, never written
@@ -431,14 +432,14 @@ fn splits_compared_together_with_the_same_name_are_found() {
     assert_eq!(same, [None, None, None, Some(1), None]);
 }
 
-/// Like [`grouped_preset`], where `~` before a name, after any `+`, makes a dummy and `-` a split
-/// that's off by default.
+/// Like [`grouped_preset`], where `~` before a name, after any `+`, makes a dummy, `!` an exclusion
+/// image and `-` a split that's off by default.
 fn marked_preset(names: &[&str]) -> Preset {
     let mut preset = grouped_preset(names);
     for split in &mut preset.splits {
-        let name = split.name.trim_start_matches(['~', '-']);
+        let name = split.name.trim_start_matches(['~', '!', '-']);
         let marks = &split.name[..split.name.len() - name.len()];
-        (split.dummy, split.off) = (marks.contains('~'), marks.contains('-'));
+        (split.dummy, split.exclude, split.off) = (marks.contains('~'), marks.contains('!'), marks.contains('-'));
         split.name = name.into();
     }
     preset
@@ -463,6 +464,7 @@ fn splits_follow_the_split_that_decides_whether_they_are_on() {
 #[test_case(&["A", "reset", "+B"] => vec![Some(0), None, None]; "a final split that cant join a reset image")]
 #[test_case(&["A", "~D", "+B", "C", "End"] => vec![Some(0), Some(2), Some(2), Some(3), None]; "a group led by a dummy")]
 #[test_case(&["A", "~D", "+B"] => vec![Some(0), None, None]; "a final group led by a dummy")]
+#[test_case(&["A", "!X", "+B", "C", "End"] => vec![Some(0), Some(2), Some(2), Some(3), None]; "a group led by an exclusion image")]
 fn the_split_a_split_follows(names: &[&str]) -> Vec<Option<usize>> {
     // Arrange
     let preset = marked_preset(names);

@@ -30,6 +30,7 @@ use autosplit_core::compare::ComparisonMethod;
 use autosplit_core::hotkeys::HotkeyAction;
 use autosplit_core::profile::UserProfile;
 use autosplit_core::split_folder::{MAX_GROUP_SIZE, user_files};
+use autosplit_core::text::SimilarityTexts;
 use autosplit_input::{Modifiers, hotkey_name, parse_hotkey, same_hotkey, system_layout};
 use slint::winit_030::winit::event::{ElementState, KeyEvent, WindowEvent};
 use slint::winit_030::winit::keyboard::{Key, NamedKey};
@@ -397,13 +398,14 @@ fn png_images(folder: &Path) -> Vec<PathBuf> {
     user_files(folder).unwrap_or_default().into_iter().filter(|path| paths::is_png(path)).collect()
 }
 
-/// Shows `rows` of live, highest and threshold in a similarity viewer's model. Only the rows that
-/// changed are set, so the rows aren't made again for every frame.
-fn show_similarity_rows(model: &VecModel<SimilarityRow>, rows: impl IntoIterator<Item = [String; 3]>) {
-    let row = |[live, highest, threshold]: [String; 3]| SimilarityRow {
+/// Shows `rows` in a similarity viewer's model. Only the rows that changed are set, so the rows
+/// aren't made again for every frame.
+fn show_similarity_rows(model: &VecModel<SimilarityRow>, rows: impl IntoIterator<Item = SimilarityTexts>) {
+    let row = |SimilarityTexts { values: [live, highest, threshold], exclusion }| SimilarityRow {
         live: live.into(),
         highest: highest.into(),
         threshold: threshold.into(),
+        exclusion,
     };
     let rows: Vec<SimilarityRow> = rows.into_iter().map(row).collect();
     if rows.len() != model.row_count() {

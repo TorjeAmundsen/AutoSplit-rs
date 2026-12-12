@@ -7,6 +7,8 @@ export struct SimilarityRow {
     live: string,
     highest: string,
     threshold: string,
+    // An exclusion image's, which blocks the others while it's at its threshold
+    exclusion: bool,
 }
 
 // AutoSplit's "Similarity Viewer" box: live, highest and threshold of the current and reset
@@ -62,7 +64,7 @@ export component SimilarityViewer inherits Rectangle {
         }
 
         for cell in [
-            { x: 10px, y: 3px, width: 111px, text: root.grouped ? root.row-name + " (\{index + 1})" : root.row-name, center: false },
+            { x: 10px, y: 3px, width: 111px, text: root.grouped ? (row.exclusion ? "Exclusion" : root.row-name) + " (\{index + 1})" : root.row-name, center: false },
             { x: 133px, y: 4px, width: 57px, text: row.live, center: true },
             { x: 197px, y: 4px, width: 57px, text: row.highest, center: true },
             { x: 260px, y: 4px, width: 57px, text: row.threshold, center: true },

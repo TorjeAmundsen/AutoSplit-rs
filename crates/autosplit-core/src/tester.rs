@@ -8,7 +8,7 @@ use std::time::Duration;
 use crate::compare::CompareScratch;
 use crate::fade::FadeTracker;
 use crate::image::BgraImage;
-use crate::runner::{Captured, Step, interval, next_grid_tick, step};
+use crate::runner::{Captured, Step, blocking, interval, next_grid_tick, step};
 use crate::split_image::{ImageType, LoadError, SplitDefaults, SplitImage};
 
 /// Where the tester is in the images' trigger sequence.
@@ -36,6 +36,9 @@ pub enum TriggerKind {
     /// The image did its action on this frame: split, start, reset, pause, or move on for a
     /// dummy. `delay` is the delay it waited for, in milliseconds.
     Acted { delay: i64 },
+    /// The image matched, but exclusion image `by` was at its threshold and blocked it. Kept when
+    /// a block starts, not on every frame it lasts.
+    Blocked { by: usize },
 }
 
 /// A frame that triggered an image.
@@ -97,6 +100,8 @@ pub struct Tester {
     triggers: Vec<Trigger>,
     /// Counts [`Tester::rearm`]s, which clear the kept frames.
     generation: u64,
+    /// On the last frame, an image matched, but the exclusion image here blocked it.
+    blocked: Option<usize>,
 }
 
 impl Tester {
@@ -133,6 +138,7 @@ impl Tester {
             phase: Phase::Waiting,
             triggers: Vec::new(),
             generation: 0,
+            blocked: None,
         })
     }
 
@@ -194,6 +200,11 @@ impl Tester {
 
     pub fn phase(&self) -> Phase {
         self.phase
+    }
+
+    /// On the last frame, an image matched, but the exclusion image here blocked it.
+    pub fn blocked(&self) -> Option<usize> {
+        self.blocked
     }
 
     /// The first image that's waiting to drop back below its threshold.
@@ -266,11 +277,7 @@ impl Tester {
             self.scratch.begin_frame(capture.sequence);
         }
         let comparing = matches!(self.phase, Phase::Waiting | Phase::Armed);
-        // Like the runner: the first image that matches acts, the ones after it are only read
-        let mut matched = None;
         for index in 0..self.slots.len() {
-            let threshold = self.threshold_of(index);
-            let below = self.below_of(index);
             let slot = &mut self.slots[index];
             let similarity = match capture {
                 Some(_) if !fresh && slot.similarity.is_some() => slot.similarity.unwrap_or_default(),
@@ -295,18 +302,42 @@ impl Tester {
             };
             slot.similarity = capture.map(|_| similarity);
             slot.highest = Some(slot.highest.map_or(similarity, |highest| highest.max(similarity)));
-            if !comparing || matched.is_some() {
+        }
+        let similarity_of = |slot: &Slot| slot.similarity.unwrap_or_default();
+        // A lost capture compares as 0, like in a run
+        let readings = (self.slots.iter().enumerate())
+            .map(|(index, slot)| (&slot.image, Some(similarity_of(slot)), self.threshold_of(index)));
+        let blocker = blocking(readings);
+        // Like the runner: the first image that matches acts, unless an exclusion image blocks it.
+        // The ones after it are only read.
+        let mut matched = None;
+        let was_blocked = self.blocked.take().is_some();
+        for index in 0..self.slots.len() {
+            let (threshold, below) = (self.threshold_of(index), self.below_of(index));
+            let slot = &mut self.slots[index];
+            let similarity = similarity_of(slot);
+            if !comparing || matched.is_some() || slot.image.is_exclusion() {
                 continue;
             }
             let (armed, fade) = (&mut slot.armed, &mut slot.fade);
-            match step(&slot.image, below, armed, fade, now, similarity, threshold, capture.is_some()) {
-                Step::Waiting => {}
+            let kind = match step(&slot.image, below, armed, fade, now, similarity, threshold, capture.is_some()) {
+                Step::Waiting => continue,
                 Step::Armed => {
                     let frame = capture.map(|capture| capture.view.to_image());
                     self.triggers.push(Trigger { kind: TriggerKind::Reached, slot: index, similarity, frame });
+                    continue;
                 }
-                Step::Matched { dropped_below: false } => matched = Some((index, TriggerKind::Reached)),
-                Step::Matched { dropped_below: true } => matched = Some((index, TriggerKind::DroppedBelow)),
+                Step::Matched { dropped_below: false } => TriggerKind::Reached,
+                Step::Matched { dropped_below: true } => TriggerKind::DroppedBelow,
+            };
+            if let Some(by) = blocker {
+                if self.blocked.is_none() && !was_blocked {
+                    let frame = capture.map(|capture| capture.view.to_image());
+                    self.triggers.push(Trigger { kind: TriggerKind::Blocked { by }, slot: index, similarity, frame });
+                }
+                self.blocked = blocker;
+            } else {
+                matched = Some((index, kind));
             }
         }
         self.frame = capture.map(|capture| capture.sequence);

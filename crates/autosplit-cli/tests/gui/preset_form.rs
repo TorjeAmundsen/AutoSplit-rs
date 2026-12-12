@@ -324,6 +324,42 @@ fn compared_with_the_split_before_needs_one(names: &[&str], index: usize) -> Vec
     split_problems(&draft)
 }
 
+const NOTHING_TO_BLOCK: &str = "It's an exclusion image, which never splits, and nothing compared together with it can split. Tick Same split as the one above to compare it with the split above, or add a split under it that has it ticked.";
+const EVERY_RESET_EXCLUDED: &str =
+    "Every reset image is an exclusion image, so none can act. Untick Exclusion image on one.";
+
+#[test_case(&["Boss", "+Icon"], &[1] => Vec::<(usize, String)>::new(); "with a split to block")]
+#[test_case(&["Boss", "Icon"], &[1] => vec![(1, NOTHING_TO_BLOCK.to_owned())]; "alone")]
+#[test_case(&["Boss", "+Icon"], &[0, 1] => vec![(0, NOTHING_TO_BLOCK.to_owned()), (1, NOTHING_TO_BLOCK.to_owned())]; "with only exclusion images")]
+#[test_case(&["reset", "reset", "Boss"], &[0] => Vec::<(usize, String)>::new(); "with a reset image to block")]
+#[test_case(&["reset", "reset", "Boss"], &[0, 1] => vec![(0, EVERY_RESET_EXCLUDED.to_owned()), (1, EVERY_RESET_EXCLUDED.to_owned())]; "with only exclusion reset images")]
+fn exclusion_images_need_an_image_to_block(names: &[&str], excluded: &[usize]) -> Vec<(usize, String)> {
+    // Arrange
+    let mut draft = grouped(names);
+
+    // Act
+    for &index in excluded {
+        draft.edit_split(index, SplitEdit::Exclude(true));
+    }
+
+    // Assert, with the expected value checked by test_case
+    split_problems(&draft)
+}
+
+#[test_case(1 => vec![(1, "A fade split can't be an exclusion image. Untick Exclusion image, or compare it by a screenshot.".to_owned())]; "the exclusion image")]
+#[test_case(0 => Vec::<(usize, String)>::new(); "the split it blocks")]
+fn a_fade_split_cant_be_an_exclusion_image(fade: usize) -> Vec<(usize, String)> {
+    // Arrange
+    let mut draft = grouped(&["Boss", "+Icon"]);
+    draft.edit_split(1, SplitEdit::Exclude(true));
+
+    // Act
+    draft.edit_split(fade, SplitEdit::Compare(CompareBy::Fade));
+
+    // Assert, with the expected value checked by test_case
+    split_problems(&draft)
+}
+
 #[test]
 fn a_preset_of_reset_and_start_images_needs_a_split() {
     // Arrange

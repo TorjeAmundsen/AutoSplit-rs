@@ -90,6 +90,14 @@ pub fn status_line(status: &Status, now: Duration, idle: &str, capture: bool) ->
     line
 }
 
+/// A similarity viewer row of one image: its live, highest and threshold, and whether it's an
+/// exclusion image, which the row's name says.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SimilarityTexts {
+    pub values: [String; 3],
+    pub exclusion: bool,
+}
+
 /// The texts of AutoSplit's main window for a run's status.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowTexts {
@@ -104,7 +112,7 @@ pub struct WindowTexts {
     /// The similarity viewer's current image rows when split images are grouped: live,
     /// highest and threshold of each image in the group. The first row is the start image
     /// while it's shown.
-    pub group_rows: [[String; 3]; MAX_GROUP_SIZE],
+    pub group_rows: [SimilarityTexts; MAX_GROUP_SIZE],
     pub image_loop: String,
     pub start_status: String,
 }
@@ -128,9 +136,12 @@ pub fn window_texts(status: &Status, now: Duration, idle: &str, capture: bool, p
     let live = |similarity: Option<f64>| decimal_or_dash(if capture { similarity } else { None });
     let current = [live(status.similarity), decimal_or_dash(status.highest), decimal_or_dash(status.threshold)];
     let group_rows = std::array::from_fn(|slot| match status.group.get(slot) {
-        Some(reading) => [live(reading.similarity), decimal_or_dash(reading.highest), decimal(reading.threshold)],
-        None if slot == 0 && status.group.is_empty() => current.clone(),
-        None => ["-".into(), "-".into(), "-".into()],
+        Some(reading) => SimilarityTexts {
+            values: [live(reading.similarity), decimal_or_dash(reading.highest), decimal(reading.threshold)],
+            exclusion: reading.exclusion,
+        },
+        None if slot == 0 && status.group.is_empty() => SimilarityTexts { values: current.clone(), exclusion: false },
+        None => SimilarityTexts { values: ["-".into(), "-".into(), "-".into()], exclusion: false },
     });
     let [current_live, current_highest, current_threshold] = current;
     let reset = |live: String| [live, decimal_or_dash(status.reset_highest), decimal_or_dash(status.reset_threshold)];
@@ -223,6 +234,7 @@ pub fn tester_info(tester: &Tester) -> Vec<InfoCell> {
         action => action.to_owned(),
     };
     let delay = match tester.delay() {
+        _ if image.is_exclusion() => cell("DELAY", "none".into(), "exclusion images don't act"),
         _ if reset => cell("DELAY", "none".into(), "reset images don't wait"),
         _ if image.is_dummy() => cell("DELAY", "none".into(), "dummies don't wait"),
         0 => cell("DELAY", "none".into(), from_profile(image.names_delay())),
@@ -249,17 +261,21 @@ pub fn tester_info(tester: &Tester) -> Vec<InfoCell> {
 fn acts_note(tester: &Tester) -> String {
     let image = (tester.grouped()).then(|| format!("image {}", tester.opened() + 1));
     let dummy = tester.image().is_dummy().then(|| "dummy".to_owned());
-    image.into_iter().chain(dummy).collect::<Vec<_>>().join(", ")
+    let exclusion = tester.image().is_exclusion().then(|| "exclusion image".to_owned());
+    image.into_iter().chain(dummy).chain(exclusion).collect::<Vec<_>>().join(", ")
 }
 
 /// The Live Tester's live, highest and threshold of each of its images. Without a frame
 /// `receiving`, the live similarities show as `-`.
-pub fn tester_rows(tester: &Tester, receiving: bool) -> Vec<[String; 3]> {
+pub fn tester_rows(tester: &Tester, receiving: bool) -> Vec<SimilarityTexts> {
     let slots = tester.slots().iter().enumerate();
     slots
         .map(|(index, slot)| {
             let live = slot.similarity().filter(|_| receiving);
-            [decimal_or_dash(live), decimal_or_dash(slot.highest()), decimal(tester.threshold_of(index))]
+            SimilarityTexts {
+                values: [decimal_or_dash(live), decimal_or_dash(slot.highest()), decimal(tester.threshold_of(index))],
+                exclusion: slot.image().is_exclusion(),
+            }
         })
         .collect()
 }
@@ -279,6 +295,7 @@ pub fn tester_ignored(tester: &Tester) -> String {
 /// What a Live Tester image does when it triggers, as in "it {action}".
 fn action(image: &SplitImage) -> &'static str {
     match image.image_type {
+        _ if image.is_exclusion() => "blocks its split while it matches",
         ImageType::Start if image.is_dummy() => "starts the run without the start hotkey",
         ImageType::Start => "starts the run",
         ImageType::Reset => "resets the run",
@@ -305,17 +322,31 @@ pub fn trigger_caption(tester: &Tester, trigger: &Trigger) -> String {
         TriggerKind::DroppedBelow => format!("Dropped below: {similarity}"),
         TriggerKind::Acted { delay } if delay > 0 => format!("{acted} +{delay} ms: {similarity}"),
         TriggerKind::Acted { .. } => format!("{acted}: {similarity}"),
+        TriggerKind::Blocked { by } => format!("Blocked by exclusion {}: {similarity}", by + 1),
     };
     if tester.grouped() { format!("Image {}, {caption}", trigger.slot + 1) } else { caption }
 }
 
 /// What the Live Tester is waiting for. With several images, it says which one, numbered from 1
-/// like the rows of their similarities.
-pub fn tester_status(tester: &Tester) -> String {
+/// like the rows of their similarities. `can_group` is whether Test Its Group can be turned on.
+pub fn tester_status(tester: &Tester, can_group: bool) -> String {
     if tester.grouped() {
         return group_status(tester);
     }
     let at_threshold = tester.similarity().is_some_and(|similarity| similarity >= tester.threshold());
+    if tester.image().is_exclusion() {
+        let would = if at_threshold {
+            "At the threshold, so it would block"
+        } else {
+            "Below the threshold, so it wouldn't block"
+        };
+        let then = if can_group {
+            "Turn on Test Its Group to test it with them."
+        } else {
+            "There are no other images with its number to test it with."
+        };
+        return format!("{would} the other images of its split now. {then}");
+    }
     match tester.phase() {
         Phase::Waiting if tester.image().is_fade() && at_threshold => {
             "At the threshold, but it didn't fade there, like after a cut. Waiting for a fade to the color.".into()
@@ -344,6 +375,12 @@ fn fade_at_threshold(tester: &Tester) -> Option<usize> {
 /// [`tester_status`] for several images.
 fn group_status(tester: &Tester) -> String {
     let number = |slot: usize| slot + 1;
+    if let Some(blocking) = tester.blocked() {
+        return format!(
+            "An image matched, but exclusion image {} is at its threshold and blocks it. Waiting for an image to match while it's below.",
+            number(blocking)
+        );
+    }
     match tester.phase() {
         Phase::Waiting => match fade_at_threshold(tester) {
             Some(slot) => format!(

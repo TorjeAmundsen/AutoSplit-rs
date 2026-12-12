@@ -98,6 +98,8 @@ pub struct ImageReading {
     pub similarity: Option<f64>,
     pub highest: Option<f64>,
     pub threshold: f64,
+    /// An exclusion image, `{x}`, which blocks the others while it's at its threshold.
+    pub exclusion: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +132,8 @@ pub struct Status {
     /// Each image of the split being compared, in the order they're compared. Empty for a
     /// single start image, and each start image when there are several.
     pub group: Vec<ImageReading>,
+    /// On the last comparison, an image matched, but an exclusion image blocked it.
+    pub blocked: bool,
     pub reset_similarity: Option<ResetReading>,
     pub reset_highest: Option<f64>,
     pub reset_threshold: Option<f64>,
@@ -150,6 +154,7 @@ impl Status {
             split_position: None,
             below: false,
             group: Vec::new(),
+            blocked: false,
             reset_similarity: None,
             reset_highest: None,
             reset_threshold: None,
@@ -323,6 +328,84 @@ pub(crate) fn step(
     } else {
         Step::Waiting
     }
+}
+
+/// Which of the images compared together blocks the others on this frame, by its place: the
+/// first exclusion image at its threshold. Each image comes with its similarity, or none when it
+/// wasn't compared, and its threshold. The runner and the Live Tester both decide it here.
+pub(crate) fn blocking<'a>(readings: impl IntoIterator<Item = (&'a SplitImage, Option<f64>, f64)>) -> Option<usize> {
+    (readings.into_iter())
+        .position(|(image, similarity, threshold)| image.is_exclusion() && similarity.is_some_and(|s| s >= threshold))
+}
+
+/// What the runner keeps for the images compared together, borrowed for one comparison.
+struct GroupState<'a> {
+    cache: &'a mut ComparisonCache,
+    scratch: &'a mut CompareScratch,
+    /// Each image's reading, when the status shows them.
+    readings: &'a mut [ImageReading],
+    armed: &'a mut [bool; MAX_GROUP_SIZE],
+    fades: &'a mut [FadeTracker; MAX_GROUP_SIZE],
+}
+
+/// What one comparison of images compared together decides.
+struct GroupResult {
+    /// The best similarity of the images that can act.
+    best: f64,
+    /// The first image, by its place among them, that matched while nothing blocked it.
+    matched: Option<usize>,
+    /// An image matched, but an exclusion image blocked it.
+    blocked: bool,
+}
+
+/// One comparison of `images`, compared for the same split, or the start images. The first one in
+/// order that matches acts, unless an exclusion image is at its threshold on the same frame.
+/// Blocking doesn't change what an image waits for: a `{b}` image stays armed and acts on the
+/// next frame nothing blocks it, if it's still below. A fade image's fade is only caught once, so
+/// a blocked one is gone.
+fn compare_group(
+    images: &[SplitImage],
+    compared: impl Fn(usize) -> Compared,
+    state: GroupState,
+    defaults: &SplitDefaults,
+    now: Duration,
+    capture: Option<BgraView>,
+) -> GroupResult {
+    let GroupState { cache, scratch, readings, armed, fades } = state;
+    let similarities: Vec<f64> = (images.iter().enumerate())
+        .map(|(slot, image)| {
+            let similarity = cache.get_or_compare(compared(slot), || image.similarity(capture, defaults, scratch));
+            if let Some(reading) = readings.get_mut(slot) {
+                reading.similarity = Some(similarity);
+                reading.highest = Some(reading.highest.map_or(similarity, |highest| highest.max(similarity)));
+            }
+            similarity
+        })
+        .collect();
+    let threshold = |slot: usize| images[slot].similarity_threshold(defaults);
+    let excluded =
+        blocking(images.iter().enumerate().map(|(slot, image)| (image, Some(similarities[slot]), threshold(slot))))
+            .is_some();
+    let mut result = GroupResult { best: 0.0, matched: None, blocked: false };
+    for (slot, image) in images.iter().enumerate().filter(|(_, image)| !image.is_exclusion()) {
+        let similarity = similarities[slot];
+        result.best = result.best.max(similarity);
+        // The run moves on, so the images after it don't need to keep up. When it's blocked, they do.
+        if result.matched.is_some() {
+            continue;
+        }
+        let (armed, fade, below) = (&mut armed[slot], &mut fades[slot], image.is_below());
+        if let Step::Matched { .. } =
+            step(image, below, armed, fade, now, similarity, threshold(slot), capture.is_some())
+        {
+            if excluded {
+                result.blocked = true;
+            } else {
+                result.matched = Some(slot);
+            }
+        }
+    }
+    result
 }
 
 /// At least 1ns, so absurd FPS limits can't make the runner or the Live Tester wake up without
@@ -557,8 +640,10 @@ impl Runner {
         for i in 0..self.plan.len() {
             self.groups.last_mut().unwrap().push(i);
             self.group_of.push(self.groups.len() - 1);
-            // A group only counts as a dummy for skip and undo when every image in it is one
-            if !self.plan_images(i).iter().all(SplitImage::is_dummy) && i < self.plan.len() - 1 {
+            // A group only counts as a dummy for skip and undo when every image in it that can
+            // act is one
+            let mut acting = self.plan_images(i).iter().filter(|image| !image.is_exclusion());
+            if !acting.all(SplitImage::is_dummy) && i < self.plan.len() - 1 {
                 self.groups.push(Vec::new());
             }
         }
@@ -592,10 +677,12 @@ impl Runner {
         self.status.showing = Showing::Image(image_ref);
         self.status.current_filename = Some(filename);
         self.status.threshold = Some(threshold);
+        self.status.blocked = false;
         let reading = |image: &SplitImage| ImageReading {
             similarity: None,
             highest: None,
             threshold: image.similarity_threshold(&defaults),
+            exclusion: image.is_exclusion(),
         };
         self.status.group = match image_ref {
             ImageRef::Start if self.images.start.len() == 1 => Vec::new(),
@@ -782,28 +869,21 @@ impl Runner {
         if self.status.showing != Showing::Image(ImageRef::Start) {
             self.show_image(ImageRef::Start);
         }
-        let mut best = 0.0_f64;
-        let mut matched = None;
-        for (slot, start) in self.images.start.iter().enumerate() {
-            let similarity = self
-                .cache
-                .get_or_compare(Compared::Start(slot), || start.similarity(capture, &defaults, &mut self.scratch));
-            best = best.max(similarity);
-            if let Some(reading) = self.status.group.get_mut(slot) {
-                reading.similarity = Some(similarity);
-                reading.highest = Some(reading.highest.map_or(similarity, |highest| highest.max(similarity)));
-            }
-            if matched.is_some() {
-                continue;
-            }
-            let threshold = start.similarity_threshold(&defaults);
-            let (armed, fade) = (&mut self.below_armed[slot], &mut self.fades[slot]);
-            let below = start.is_below();
-            if let Step::Matched { .. } = step(start, below, armed, fade, now, similarity, threshold, capture.is_some())
-            {
-                matched = Some(slot);
-            }
-        }
+        let GroupResult { best, matched, blocked } = compare_group(
+            &self.images.start,
+            Compared::Start,
+            GroupState {
+                cache: &mut self.cache,
+                scratch: &mut self.scratch,
+                readings: &mut self.status.group,
+                armed: &mut self.below_armed,
+                fades: &mut self.fades,
+            },
+            &defaults,
+            now,
+            capture,
+        );
+        self.status.blocked = blocked;
         self.highest = self.highest.max(best);
         self.status.similarity = Some(best);
         self.status.highest = Some(self.highest);
@@ -857,29 +937,22 @@ impl Runner {
         }
         let defaults = self.settings.defaults;
         let group = self.images.groups[self.plan[self.index].0].clone();
-        let mut best = 0.0_f64;
-        let mut matched = None;
-        for (slot, split) in group.enumerate() {
-            let image = &self.images.splits[split];
-            let similarity = self
-                .cache
-                .get_or_compare(Compared::Split(split), || image.similarity(capture, &defaults, &mut self.scratch));
-            best = best.max(similarity);
-            if let Some(reading) = self.status.group.get_mut(slot) {
-                reading.similarity = Some(similarity);
-                reading.highest = Some(reading.highest.map_or(similarity, |highest| highest.max(similarity)));
-            }
-            if matched.is_some() {
-                continue;
-            }
-            let threshold = image.similarity_threshold(&defaults);
-            let (armed, fade) = (&mut self.below_armed[slot], &mut self.fades[slot]);
-            let below = image.is_below();
-            if let Step::Matched { .. } = step(image, below, armed, fade, now, similarity, threshold, capture.is_some())
-            {
-                matched = Some(split);
-            }
-        }
+        let GroupResult { best, matched, blocked } = compare_group(
+            &self.images.splits[group.clone()],
+            |slot| Compared::Split(group.start + slot),
+            GroupState {
+                cache: &mut self.cache,
+                scratch: &mut self.scratch,
+                readings: &mut self.status.group,
+                armed: &mut self.below_armed,
+                fades: &mut self.fades,
+            },
+            &defaults,
+            now,
+            capture,
+        );
+        let matched = matched.map(|slot| group.start + slot);
+        self.status.blocked = blocked;
         let next_tick = next_grid_tick(epoch, now, interval(self.settings.defaults.fps_limit));
 
         self.highest = self.highest.max(best);
@@ -963,22 +1036,30 @@ impl Runner {
             self.status.reset_similarity = Some(ResetReading::Disabled);
             return !self.is_running();
         }
-        // The best similarity, with its image's threshold
+        // Each image's similarity, or none while it's in its pause time
+        let mut similarities = Vec::with_capacity(self.images.reset.len());
+        for (slot, reset) in self.images.reset.iter().enumerate() {
+            let paused = self.within(now, self.reset_pause(reset));
+            similarities.push((!paused).then(|| {
+                self.cache
+                    .get_or_compare(Compared::Reset(slot), || reset.similarity(capture, &defaults, &mut self.scratch))
+            }));
+        }
+        let threshold = |reset: &SplitImage| reset.similarity_threshold(&defaults);
+        let readings = self.images.reset.iter().zip(&similarities);
+        let excluded = blocking(readings.map(|(reset, &similarity)| (reset, similarity, threshold(reset)))).is_some();
+        // The best similarity of the images that can reset, with its image's threshold
         let mut best: Option<(f64, f64)> = None;
         let mut matched = false;
-        for (slot, reset) in self.images.reset.iter().enumerate() {
-            if self.within(now, self.reset_pause(reset)) {
-                continue;
-            }
-            let similarity = self
-                .cache
-                .get_or_compare(Compared::Reset(slot), || reset.similarity(capture, &defaults, &mut self.scratch));
-            let threshold = reset.similarity_threshold(&defaults);
+        for (slot, reset) in self.images.reset.iter().enumerate().filter(|(_, reset)| !reset.is_exclusion()) {
+            let Some(similarity) = similarities[slot] else { continue };
+            let threshold = threshold(reset);
             if best.is_none_or(|(best, _)| similarity > best) {
                 best = Some((similarity, threshold));
             }
             matched |= reached(reset, &mut self.reset_fades[slot], now, similarity, threshold);
         }
+        let matched = matched && !excluded;
         match best {
             None => {
                 self.status.reset_threshold = Some(self.images.reset[0].similarity_threshold(&defaults));
