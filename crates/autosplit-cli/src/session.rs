@@ -815,6 +815,11 @@ impl Session {
                 match effect {
                     Effect::Send(command) => self.send(command),
                     Effect::RequestStart => self.start_run(),
+                    Effect::Moment(moment) => {
+                        if self.profile.screenshot_at(moment) {
+                            self.screenshot();
+                        }
+                    }
                     Effect::Stopped => {
                         self.console.log("Run ended");
                         if !self.follow_timer_connection() {

@@ -60,6 +60,9 @@ export component SettingsWindow inherits Window {
     in-out property <bool> screenshot-on-skip;
     in-out property <bool> screenshot-on-undo;
     in-out property <bool> screenshot-on-pause;
+    in-out property <bool> screenshot-on-dummy;
+    in-out property <bool> screenshot-on-below;
+    in-out property <bool> screenshot-on-delay;
     // The Default Comparison Method list, in ComparisonMethod::ALL's order
     in property <[string]> comparison-methods;
     in-out property <int> default-comparison-method;
@@ -316,6 +319,37 @@ export component SettingsWindow inherits Window {
                 height: 24px;
                 text: "Screenshot on Pause";
                 checked <=> root.screenshot-on-pause;
+                toggled => { root.changed(Setting.screenshot-on); }
+            }
+
+            // A row each, since these labels don't fit in half the width
+            CheckBox {
+                x: 10px;
+                y: 310px;
+                width: 360px;
+                height: 24px;
+                text: "Screenshot on Dummy";
+                checked <=> root.screenshot-on-dummy;
+                toggled => { root.changed(Setting.screenshot-on); }
+            }
+
+            CheckBox {
+                x: 10px;
+                y: 334px;
+                width: 360px;
+                height: 24px;
+                text: "Screenshot on {b} threshold";
+                checked <=> root.screenshot-on-below;
+                toggled => { root.changed(Setting.screenshot-on); }
+            }
+
+            CheckBox {
+                x: 10px;
+                y: 358px;
+                width: 360px;
+                height: 24px;
+                text: "Screenshot on Delay timing";
+                checked <=> root.screenshot-on-delay;
                 toggled => { root.changed(Setting.screenshot-on); }
             }
         }

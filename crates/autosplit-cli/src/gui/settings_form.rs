@@ -17,7 +17,8 @@ pub enum SettingEdit {
     /// The device list's index.
     CaptureDevice(i32),
     OpenScreenshot(bool),
-    /// Screenshot on start, split, reset, skip, undo and pause.
+    /// Screenshot on start, split, reset, skip, undo and pause, and on a dummy, a `{b}` image
+    /// reaching its threshold and a delay starting.
     ScreenshotOn {
         start: bool,
         split: bool,
@@ -25,6 +26,9 @@ pub enum SettingEdit {
         skip: bool,
         undo: bool,
         pause: bool,
+        dummy: bool,
+        below: bool,
+        delay: bool,
     },
     DefaultComparisonMethod(i32),
     DefaultSimilarityThreshold(f64),
@@ -68,7 +72,9 @@ pub fn apply(profile: &mut UserProfile, edit: SettingEdit, devices: &[DeviceInfo
             profile.capture_method = VIDEO_CAPTURE_DEVICE.into();
         }
         SettingEdit::OpenScreenshot(on) => profile.open_screenshot = on,
-        SettingEdit::ScreenshotOn { start, split, reset, skip, undo, pause } => {
+        SettingEdit::ScreenshotOn { start, split, reset, skip, undo, pause, dummy, below, delay } => {
+            (profile.screenshot_on_dummy, profile.screenshot_on_below, profile.screenshot_on_delay) =
+                (dummy, below, delay);
             // In AutoSplit's order
             profile.screenshot_on = [
                 (split, Command::Split),

@@ -39,6 +39,31 @@ impl Command {
     }
 }
 
+/// A moment in a run that sends the timer nothing (see [`crate::runner::Effect::Moment`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// A dummy image acted: a split image moved on to the next one, or a start image started the
+    /// run without telling the timer.
+    Dummy,
+    /// A `{b}` start or split image reached its threshold, and acts once it drops back below.
+    ReachedBelow,
+    /// A start or split image matched and its delay started.
+    DelayStarted,
+}
+
+impl Moment {
+    pub const ALL: [Moment; 3] = [Self::Dummy, Self::ReachedBelow, Self::DelayStarted];
+
+    /// Its short name, as wide as a command's at most.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Dummy => "dummy",
+            Self::ReachedBelow => "below",
+            Self::DelayStarted => "delay",
+        }
+    }
+}
+
 /// What the timer (or LiveSplit's stdin) asks AutoSplit to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ControlRequest {

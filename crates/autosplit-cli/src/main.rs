@@ -12,11 +12,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use autosplit::gui::{self, Options};
+use autosplit::replay_frames::{ReplayFrames, frame_paths};
 use autosplit::{device, hotkeys, platform, profile, run};
-use autosplit_core::commands::{Output, TimerLink, outputs_for};
+use autosplit_core::commands::{Moment, Output, TimerLink, outputs_for};
 use autosplit_core::compare::{CompareScratch, ComparisonMethod};
 use autosplit_core::image::BgraImage;
-use autosplit_core::profile::UserProfile;
+use autosplit_core::profile::{Region, UserProfile};
 use autosplit_core::runner::{Captured, Effect, Runner, RunnerSettings, Showing};
 use autosplit_core::split_folder::{FolderLoad, SplitSet, load_profile_folder, load_profile_folder_to_start};
 use autosplit_core::split_image::{ImageType, SplitContent, SplitDefaults, SplitImage};
@@ -103,17 +104,31 @@ enum CliCommand {
     Replay {
         /// The settings profile (.toml) saved with AutoSplit.
         profile: PathBuf,
-        /// Folder of PNG frames, played in file name order.
+        /// A video file, which needs ffmpeg and ffprobe on PATH, or a folder of PNG frames, played
+        /// in file name order.
         frames: PathBuf,
-        /// Frame rate the frames were recorded at.
-        #[arg(long, default_value_t = 60.0, value_parser = parse_fps)]
-        fps: f64,
+        /// Frame rate a folder of PNG frames was recorded at [default: 60]. A video uses its own
+        /// frame rate
+        #[arg(long, value_parser = parse_fps)]
+        fps: Option<f64>,
         /// Use this split image folder instead of the profile's.
         #[arg(long)]
         split_dir: Option<PathBuf>,
+        /// Crop each frame to X,Y,WIDTH,HEIGHT. Without it, a video's frames are cropped to the
+        /// profile's capture region, like a live capture, and PNG frames are used whole.
+        #[arg(long, value_parser = parse_region)]
+        region: Option<Region>,
+        /// Start this many seconds into the recording. Printed times, frame numbers and
+        /// screenshot names still count from the recording's start.
+        #[arg(long, default_value_t = 0.0, value_parser = parse_seconds)]
+        from: f64,
         /// Print what LiveSplit would receive instead of hotkey presses.
         #[arg(long)]
         auto_controlled: bool,
+        /// Save the frames the profile's Screenshot on settings would take a screenshot of in
+        /// its screenshots folder, named by time, frame and what happened.
+        #[arg(long)]
+        screenshots: bool,
     },
     /// Time comparisons, including resizing the capture, for each method.
     Bench {
@@ -127,6 +142,22 @@ enum CliCommand {
         #[arg(long, default_value_t = 2000, value_parser = clap::value_parser!(u32).range(1..))]
         iterations: u32,
     },
+}
+
+/// `X,Y,WIDTH,HEIGHT`, like `0,0,1920,1080`.
+fn parse_region(text: &str) -> Result<Region, String> {
+    let numbers: Option<Vec<i64>> = text.split(',').map(|part| part.trim().parse().ok()).collect();
+    match numbers.as_deref() {
+        Some(&[x, y, width, height]) if width > 0 && height > 0 => Ok(Region { x, y, width, height }),
+        _ => Err("must be X,Y,WIDTH,HEIGHT with a width and height above 0, like 0,0,1920,1080".into()),
+    }
+}
+
+fn parse_seconds(text: &str) -> Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(seconds) if seconds.is_finite() && seconds >= 0.0 => Ok(seconds),
+        _ => Err("must be a number of seconds, 0 or more".into()),
+    }
 }
 
 fn parse_fps(text: &str) -> Result<f64, String> {
@@ -198,8 +229,8 @@ fn run_command() -> Result<()> {
         CliCommand::Compare { split_image, capture, profile, .. } => {
             compare(&split_image, &capture, profile.as_deref())
         }
-        CliCommand::Replay { profile, frames, fps, split_dir, auto_controlled } => {
-            replay(&profile, &frames, fps, split_dir, auto_controlled)
+        CliCommand::Replay { profile, frames, fps, split_dir, region, from, auto_controlled, screenshots } => {
+            replay(&profile, &frames, fps, split_dir, region, from, auto_controlled, screenshots)
         }
         CliCommand::Bench { split_images, capture, iterations } => bench(&split_images, &capture, iterations),
     }
@@ -425,19 +456,6 @@ fn compare_frames(split_image: &Path, frames: &Path, fps: f64, profile: Option<&
     Ok(())
 }
 
-fn frame_paths(frames: &Path) -> Result<Vec<PathBuf>> {
-    let mut paths: Vec<PathBuf> = std::fs::read_dir(frames)
-        .with_context(|| format!("reading {}", frames.display()))?
-        .filter_map(|entry| Some(entry.ok()?.path()))
-        .filter(|path| path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("png")))
-        .collect();
-    paths.sort();
-    if paths.is_empty() {
-        bail!("no PNG frames in {}", frames.display());
-    }
-    Ok(paths)
-}
-
 /// [`folder_result`] for reloading a folder that loaded before: its messages were printed then.
 fn reloaded(load: FolderLoad) -> Result<SplitSet> {
     load.result.map_err(|error| {
@@ -448,22 +466,58 @@ fn reloaded(load: FolderLoad) -> Result<SplitSet> {
 
 /// Plays the host: reloads the folder when asked, starts right away when there's no start
 /// image (like pressing the split hotkey), and prints each command with its timestamp.
+#[allow(clippy::too_many_arguments)]
 fn replay(
     profile_path: &Path,
-    frames: &Path,
-    fps: f64,
+    frames_path: &Path,
+    fps: Option<f64>,
     split_dir: Option<PathBuf>,
+    region: Option<Region>,
+    from: f64,
     auto_controlled: bool,
+    screenshots: bool,
 ) -> Result<()> {
     let profile = load_profile(profile_path, split_dir)?;
+    let mut frames = ReplayFrames::open(frames_path, fps, region, profile.capture_region, from)?;
+    let fps = frames.fps;
+    // Where the replay starts in the recording, which what's printed and saved counts from
+    let (start_frame, start_time) = (frames.start, Duration::from_secs_f64(frames.start as f64 / fps));
+    // Not the split image folder, like live screenshots without one, since these names would be
+    // read as split images there
+    let screenshot_folder = screenshots.then(|| PathBuf::from(&profile.screenshot_directory));
+    match &screenshot_folder {
+        Some(folder) if folder.as_os_str().is_empty() => {
+            bail!("--screenshots needs a screenshots folder, set in Settings or as screenshot_directory in the profile")
+        }
+        Some(folder) if !folder.is_dir() => bail!("the screenshots folder {} doesn't exist", folder.display()),
+        _ => {}
+    }
+    let saves_any =
+        !profile.screenshot_on.is_empty() || Moment::ALL.into_iter().any(|moment| profile.screenshot_at(moment));
+    if screenshots && !saves_any {
+        eprintln!("The profile has every Screenshot on setting off, so --screenshots saves nothing.");
+    }
+    let mut saved = 0;
+    // Saves the frame on screen as `0496.970s_frame029818_split.png`
+    let mut save = |now: Duration, frame: Option<&(usize, BgraImage)>, what: &str| -> Result<()> {
+        let (Some(folder), Some((index, image))) = (&screenshot_folder, frame) else {
+            return Ok(());
+        };
+        let (time, index) = ((start_time + now).as_secs_f64(), start_frame + index);
+        let path = folder.join(format!("{time:08.3}s_frame{index:06}_{what}.png"));
+        let png = image.encode_opaque_png().with_context(|| format!("encoding {}", path.display()))?;
+        std::fs::write(&path, png).with_context(|| format!("writing {}", path.display()))?;
+        saved += 1;
+        Ok(())
+    };
     let link = if auto_controlled { TimerLink::AutoControlled } else { TimerLink::from(profile.timer_connection) };
     let hotkeys_needed = link.needs_hotkeys();
-    let paths = frame_paths(frames)?;
-    let end = Duration::from_secs_f64(paths.len() as f64 / fps);
     let reload = || reloaded(load_profile_folder(&profile, hotkeys_needed));
     let reload_to_start = || reloaded(load_profile_folder_to_start(&profile, hotkeys_needed));
-    let print =
-        |now: Duration, frame: usize, text: &str| println!("{:>10.3}s frame {frame:>6}  {text}", now.as_secs_f64());
+    let print = |now: Duration, frame: usize, text: &str| {
+        let (time, frame) = ((start_time + now).as_secs_f64(), start_frame + frame);
+        println!("{time:>10.3}s frame {frame:>6}  {text}");
+    };
 
     let mut runner = Runner::new(RunnerSettings::from_profile(&profile), link.timer_synced());
     let (initial, _) = folder_result(load_profile_folder(&profile, hotkeys_needed))?;
@@ -482,7 +536,7 @@ fn replay(
     let mut now = Duration::ZERO;
     let mut ticks_at_now = 0;
     let mut compared: Option<Compared> = None;
-    while let Some(next) = runner.next_wakeup().filter(|next| *next < end) {
+    while let Some(next) = runner.next_wakeup() {
         ticks_at_now = if next > now { 0 } else { ticks_at_now + 1 };
         if ticks_at_now > MAX_TICKS_WITHOUT_TIME_PASSING {
             bail!(
@@ -491,11 +545,12 @@ fn replay(
             );
         }
         now = now.max(next);
-        let frame_index = ((now.as_secs_f64() * fps) as usize).min(paths.len() - 1);
+        let frame_index = (now.as_secs_f64() * fps) as usize;
         if loaded.as_ref().is_none_or(|(index, _)| *index != frame_index) {
-            let frame = BgraImage::open_png(&paths[frame_index])
-                .with_context(|| format!("loading {}", paths[frame_index].display()))?;
-            loaded = Some((frame_index, frame));
+            match frames.frame(frame_index)? {
+                Some(frame) => loaded = Some((frame_index, frame)),
+                None => break,
+            }
         }
         Compared::follow(&mut compared, runner.status());
         let capture = loaded.as_ref().map(|(index, frame)| Captured { view: frame.view(), sequence: *index as u64 });
@@ -504,7 +559,11 @@ fn replay(
         for effect in runner.take_effects() {
             match effect {
                 Effect::Send(command) => {
-                    let outputs: Vec<String> = outputs_for(command, &profile, link)
+                    let outputs = outputs_for(command, &profile, link);
+                    if outputs.iter().any(|output| matches!(output, Output::Screenshot)) {
+                        save(now, loaded.as_ref(), command.name())?;
+                    }
+                    let outputs: Vec<String> = outputs
                         .into_iter()
                         .map(|output| match output {
                             Output::Screenshot => "screenshot".into(),
@@ -518,6 +577,12 @@ fn replay(
                     let details = Compared::details(compared.as_ref(), command, runner.status().similarity);
                     print(now, frame_index, &format!("{:<6} {}{details}", command.name(), outputs.join(", ")));
                 }
+                Effect::Moment(moment) => {
+                    if profile.screenshot_at(moment) {
+                        save(now, loaded.as_ref(), moment.name())?;
+                        print(now, frame_index, &format!("{:<6} screenshot", moment.name()));
+                    }
+                }
                 Effect::RequestStart => {
                     runner.start(reload_to_start()?, now, now);
                     print(now, frame_index, "run started");
@@ -530,7 +595,16 @@ fn replay(
             }
         }
     }
-    println!("Played {} ({:.3}s).", count(paths.len(), "frame"), end.as_secs_f64());
+    // Up to the last frame compared, so a run that stops early doesn't decode the rest
+    let played = loaded.as_ref().map_or(0, |(index, _)| index + 1);
+    if played == 0 && start_frame > 0 {
+        bail!("--from {:.3} is past the end of the recording", start_time.as_secs_f64());
+    }
+    let from_text = if start_frame > 0 { format!(", from {:.3}s", start_time.as_secs_f64()) } else { String::new() };
+    println!("Played {} ({:.3}s{from_text}).", count(played, "frame"), played as f64 / fps);
+    if let Some(folder) = &screenshot_folder {
+        println!("Saved {} in {}.", count(saved, "screenshot"), folder.display());
+    }
     let status = runner.status();
     if runs == 0 && status.showing != Showing::Nothing {
         let (best, threshold) = (decimal_or_dash(status.highest), decimal_or_dash(status.threshold));

@@ -335,14 +335,53 @@ fn listing_no_devices_picks_none() {
 fn screenshot_commands_are_in_autosplits_order() {
     // Arrange
     let mut profile = UserProfile::default();
-    let edit =
-        SettingEdit::ScreenshotOn { start: true, split: true, reset: false, skip: true, undo: false, pause: true };
+    let edit = SettingEdit::ScreenshotOn {
+        start: true,
+        split: true,
+        reset: false,
+        skip: true,
+        undo: false,
+        pause: true,
+        dummy: false,
+        below: false,
+        delay: false,
+    };
 
     // Act
     apply(&mut profile, edit, &devices());
 
     // Assert
     assert_eq!(profile.screenshot_on, [Command::Split, Command::Start, Command::Pause, Command::Skip]);
+}
+
+#[test_case(true, false, false => (true, false, false); "dummy")]
+#[test_case(false, true, false => (false, true, false); "below threshold")]
+#[test_case(false, false, true => (false, false, true); "delay")]
+fn screenshot_on_dummy_below_and_delay_go_in_their_own_settings(
+    dummy: bool,
+    below: bool,
+    delay: bool,
+) -> (bool, bool, bool) {
+    // Arrange: one on at a time, and none of AutoSplit's
+    let mut profile = UserProfile::default();
+    let edit = SettingEdit::ScreenshotOn {
+        start: false,
+        split: false,
+        reset: false,
+        skip: false,
+        undo: false,
+        pause: false,
+        dummy,
+        below,
+        delay,
+    };
+
+    // Act
+    apply(&mut profile, edit, &devices());
+
+    // Assert, with the expected value checked by test_case
+    assert_eq!(profile.screenshot_on, []);
+    (profile.screenshot_on_dummy, profile.screenshot_on_below, profile.screenshot_on_delay)
 }
 
 #[test_case(1 => TimerConnection::LiveSplitOne; "livesplit one")]
