@@ -2,6 +2,10 @@
 
 A Rust rewrite of [AutoSplit](https://github.com/Toufool/AutoSplit), the image comparison auto splitter for speedrunning. It watches your game through a capture device and splits your timer when the picture matches your split images.
 
+## [Quick start: Tutorial](TUTORIAL.md)
+
+New here? Click the link above to set up your first run, step by step, for an HDMI or an analog capture.
+
 ![The main window during a run, with the live capture on the left and the current split image on the right](docs/main-window.png)
 
 ## What it does
@@ -14,7 +18,7 @@ A Rust rewrite of [AutoSplit](https://github.com/Toufool/AutoSplit), the image c
 - Controls LiveSplit through its AutoSplit Integration component, LiveSplit One over a local connection, Molok through signals on Linux, or any timer through hotkeys.
 - Uses little CPU, so it can run next to OBS on a weak machine. Most comparisons take well under a millisecond, see [PERFORMANCE.md](PERFORMANCE.md).
 
-![Make Split Images with a preset's splits on the left and the selected split's Output Preview on the right](docs/make-split-images.png)
+![Make Split Images with a preset's splits on the left and the capture region above the selected split's Output Preview on the right](docs/make-split-images.png)
 
 ## Getting started
 
