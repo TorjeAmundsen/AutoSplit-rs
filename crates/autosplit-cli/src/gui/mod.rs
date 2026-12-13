@@ -1406,6 +1406,9 @@ impl Gui {
         settings.set_screenshot_on_skip(on(Command::Skip));
         settings.set_screenshot_on_undo(on(Command::Undo));
         settings.set_screenshot_on_pause(on(Command::Pause));
+        settings.set_screenshot_on_dummy(profile.screenshot_on_dummy);
+        settings.set_screenshot_on_below(profile.screenshot_on_below);
+        settings.set_screenshot_on_delay(profile.screenshot_on_delay);
         settings.set_default_comparison_method(shown.comparison_method_index);
         settings.set_default_similarity_threshold(profile.default_similarity_threshold as f32);
         settings.set_default_delay_time(profile.default_delay_time as f32);
@@ -1456,6 +1459,9 @@ impl Gui {
                 skip: settings.get_screenshot_on_skip(),
                 undo: settings.get_screenshot_on_undo(),
                 pause: settings.get_screenshot_on_pause(),
+                dummy: settings.get_screenshot_on_dummy(),
+                below: settings.get_screenshot_on_below(),
+                delay: settings.get_screenshot_on_delay(),
             },
             Setting::DefaultComparisonMethod => {
                 SettingEdit::DefaultComparisonMethod(settings.get_default_comparison_method())

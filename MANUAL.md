@@ -257,6 +257,7 @@ File > Settings has four tabs.
 | Capture device | The device to capture from, found by name, so it keeps working when other devices come and go. Refresh lists the devices again. A profile without one gets OBS Virtual Camera when it's there. |
 | Screenshots folder | Where Take Screenshot and the Screenshot on options save. Open screenshots on capture, off by default, opens each one. |
 | Screenshot on Start, Split, Reset, Skip, Undo, Pause | Takes a screenshot when that happens, to check later what split. |
+| Screenshot on Dummy, {b} threshold, Delay timing | Not in AutoSplit. Takes a screenshot when a dummy image acts, when a `{b}` image reaches its threshold, or when an image matches and its delay starts. They apply to start and split images, and with a recorded run played into the capture device they save every frame that mattered. |
 
 ### Image Settings
 
@@ -554,8 +555,14 @@ autosplit compare "split_(0.95).png" frame.png [--profile settings.toml]
 # and for a fade image a fade column with its similarity to the color
 autosplit compare "split_(0.95).png" frames/ --fps 60 [--profile settings.toml] > similarity.csv
 
-# Run the split logic over a folder of recorded PNG frames
-autosplit replay settings.toml frames/ --fps 60 [--auto-controlled]
+# Run the split logic over a recorded run, as fast as it can, timed like the recording.
+# A video needs ffmpeg and ffprobe on PATH, plays at its own frame rate and is cropped to the
+# profile's capture region. A folder of PNG frames is used whole, at --fps (60 by default).
+# --region X,Y,WIDTH,HEIGHT crops either one there instead, and --from starts that many seconds
+# in, with times still counted from the recording's start. With --screenshots, save the frames
+# the profile's Screenshot on settings would, named like 0496.970s_frame029818_split.png
+autosplit replay settings.toml run.mp4 [--from 200] [--split-dir folder] [--region 0,0,1920,1080] [--auto-controlled] [--screenshots]
+autosplit replay settings.toml frames/ --fps 60 [--split-dir folder] [--auto-controlled] [--screenshots]
 
 # Time comparisons
 autosplit bench [split images...] --capture 1920x1080

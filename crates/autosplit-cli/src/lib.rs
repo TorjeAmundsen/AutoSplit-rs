@@ -30,6 +30,7 @@ pub mod molok;
 pub mod platform;
 pub mod profile;
 pub mod recording;
+pub mod replay_frames;
 pub mod run;
 pub mod screenshot;
 pub mod session;

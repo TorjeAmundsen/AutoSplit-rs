@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::commands::Command;
 use crate::image::Rect;
 use crate::preset::SplitChoice;
+use crate::runner::Moment;
 use crate::split_image::SplitDefaults;
 
 /// The capture region of a new profile: AutoSplit's window starts with a 640x480 region at the
@@ -119,6 +120,10 @@ fn is_default_advanced_maker(on: &bool) -> bool {
     *on == DEFAULT_ADVANCED_MAKER
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 fn is_true(value: &bool) -> bool {
     *value
 }
@@ -160,6 +165,17 @@ pub struct UserProfile {
     pub open_screenshot: bool,
     #[serde(deserialize_with = "deserialize_screenshot_on")]
     pub screenshot_on: Vec<Command>,
+    /// Not in AutoSplit. Take a screenshot when a dummy image acts. Only written when on.
+    #[serde(skip_serializing_if = "is_false")]
+    pub screenshot_on_dummy: bool,
+    /// Not in AutoSplit. Take a screenshot when a `{b}` image reaches its threshold. Only written
+    /// when on.
+    #[serde(skip_serializing_if = "is_false")]
+    pub screenshot_on_below: bool,
+    /// Not in AutoSplit. Take a screenshot when an image matches and its delay starts. Only
+    /// written when on.
+    #[serde(skip_serializing_if = "is_false")]
+    pub screenshot_on_delay: bool,
     pub captured_window_title: String,
     pub capture_region: Region,
     /// Not in AutoSplit. Only written when changed, so profiles stay as AutoSplit writes them.
@@ -229,6 +245,9 @@ impl Default for UserProfile {
             // On in AutoSplit. Off here, so screenshots don't each open in an image viewer.
             open_screenshot: false,
             screenshot_on: Vec::new(),
+            screenshot_on_dummy: false,
+            screenshot_on_below: false,
+            screenshot_on_delay: false,
             captured_window_title: String::new(),
             capture_region: Region { x: 0, y: 0, width: 0, height: 0 },
             timer_connection: TimerConnection::Hotkeys,
@@ -273,6 +292,15 @@ pub fn capture_method_name(method: &str) -> &str {
 }
 
 impl UserProfile {
+    /// Whether a screenshot is taken at `moment`.
+    pub fn screenshot_at(&self, moment: Moment) -> bool {
+        match moment {
+            Moment::Dummy => self.screenshot_on_dummy,
+            Moment::ReachedBelow => self.screenshot_on_below,
+            Moment::DelayStarted => self.screenshot_on_delay,
+        }
+    }
+
     pub fn load(path: &Path) -> Result<Self, ProfileError> {
         if path.extension().is_some_and(|extension| extension == "pkl") {
             return Err(ProfileError::OldVersion);

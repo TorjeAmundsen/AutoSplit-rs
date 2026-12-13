@@ -42,6 +42,33 @@ pub enum Effect {
     /// The run ended, by reset or after the last split. Reload the folder and call
     /// [`Runner::arm`] so the start image is looked for again.
     Stopped,
+    /// Something happened that doesn't send the timer anything, which the profile can take a
+    /// screenshot of.
+    Moment(Moment),
+}
+
+/// A moment in a run that sends the timer nothing (see [`Effect::Moment`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Moment {
+    /// A dummy image acted: a split image moved on to the next one, or a start image started the
+    /// run without telling the timer.
+    Dummy,
+    /// A `{b}` start or split image reached its threshold, and acts once it drops back below.
+    ReachedBelow,
+    /// A start or split image matched and its delay started.
+    DelayStarted,
+}
+
+impl Moment {
+    /// Its name in `autosplit replay`'s output and screenshot file names, as wide as a command's
+    /// at most.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Dummy => "dummy",
+            Self::ReachedBelow => "below",
+            Self::DelayStarted => "delay",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -356,6 +383,8 @@ struct GroupResult {
     matched: Option<usize>,
     /// An image matched, but an exclusion image blocked it.
     blocked: bool,
+    /// A `{b}` image reached its threshold, and acts once it drops back below.
+    armed: bool,
 }
 
 /// One comparison of `images`, compared for the same split, or the start images. The first one in
@@ -386,7 +415,7 @@ fn compare_group(
     let excluded =
         blocking(images.iter().enumerate().map(|(slot, image)| (image, Some(similarities[slot]), threshold(slot))))
             .is_some();
-    let mut result = GroupResult { best: 0.0, matched: None, blocked: false };
+    let mut result = GroupResult { best: 0.0, matched: None, blocked: false, armed: false };
     for (slot, image) in images.iter().enumerate().filter(|(_, image)| !image.is_exclusion()) {
         let similarity = similarities[slot];
         result.best = result.best.max(similarity);
@@ -395,14 +424,11 @@ fn compare_group(
             continue;
         }
         let (armed, fade, below) = (&mut armed[slot], &mut fades[slot], image.is_below());
-        if let Step::Matched { .. } =
-            step(image, below, armed, fade, now, similarity, threshold(slot), capture.is_some())
-        {
-            if excluded {
-                result.blocked = true;
-            } else {
-                result.matched = Some(slot);
-            }
+        match step(image, below, armed, fade, now, similarity, threshold(slot), capture.is_some()) {
+            Step::Waiting => {}
+            Step::Armed => result.armed = true,
+            Step::Matched { .. } if excluded => result.blocked = true,
+            Step::Matched { .. } => result.matched = Some(slot),
         }
     }
     result
@@ -869,7 +895,7 @@ impl Runner {
         if self.status.showing != Showing::Image(ImageRef::Start) {
             self.show_image(ImageRef::Start);
         }
-        let GroupResult { best, matched, blocked } = compare_group(
+        let GroupResult { best, matched, blocked, armed } = compare_group(
             &self.images.start,
             Compared::Start,
             GroupState {
@@ -884,6 +910,9 @@ impl Runner {
             capture,
         );
         self.status.blocked = blocked;
+        if armed {
+            self.effects.push(Effect::Moment(Moment::ReachedBelow));
+        }
         self.highest = self.highest.max(best);
         self.status.similarity = Some(best);
         self.status.highest = Some(self.highest);
@@ -900,8 +929,10 @@ impl Runner {
         if dummy {
             self.status.start_status = StartStatus::Started;
             self.state = State::Idle;
+            self.effects.push(Effect::Moment(Moment::Dummy));
             self.effects.push(Effect::RequestStart);
         } else if delay > 0 {
+            self.effects.push(Effect::Moment(Moment::DelayStarted));
             let until = now + Duration::from_millis(delay as u64);
             self.status.start_status = StartStatus::DelayingStart;
             self.status.showing = Showing::StartDelay { until };
@@ -937,7 +968,7 @@ impl Runner {
         }
         let defaults = self.settings.defaults;
         let group = self.images.groups[self.plan[self.index].0].clone();
-        let GroupResult { best, matched, blocked } = compare_group(
+        let GroupResult { best, matched, blocked, armed } = compare_group(
             &self.images.splits[group.clone()],
             |slot| Compared::Split(group.start + slot),
             GroupState {
@@ -953,6 +984,9 @@ impl Runner {
         );
         let matched = matched.map(|slot| group.start + slot);
         self.status.blocked = blocked;
+        if armed {
+            self.effects.push(Effect::Moment(Moment::ReachedBelow));
+        }
         let next_tick = next_grid_tick(epoch, now, interval(self.settings.defaults.fps_limit));
 
         self.highest = self.highest.max(best);
@@ -971,6 +1005,7 @@ impl Runner {
         let defaults = self.settings.defaults;
         let image = self.matched();
         if image.is_dummy() {
+            self.effects.push(Effect::Moment(Moment::Dummy));
             return self.advance(now);
         }
         let delay = image.delay_time_ms(&defaults);
@@ -978,6 +1013,7 @@ impl Runner {
             self.send_split();
             return self.advance(now);
         }
+        self.effects.push(Effect::Moment(Moment::DelayStarted));
         let until = now + Duration::from_millis(delay as u64);
         self.status.current_filename = None;
         self.status.showing = Showing::SplitDelay { until };

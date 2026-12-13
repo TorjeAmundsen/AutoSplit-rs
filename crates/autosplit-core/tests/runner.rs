@@ -5,7 +5,7 @@ use std::time::Duration;
 use autosplit_core::commands::Command;
 use autosplit_core::compare::{CompareScratch, ComparisonMethod};
 use autosplit_core::image::BgraImage;
-use autosplit_core::runner::{Buttons, Captured, Effect, ResetReading, Runner, RunnerSettings, StartStatus};
+use autosplit_core::runner::{Buttons, Captured, Effect, Moment, ResetReading, Runner, RunnerSettings, StartStatus};
 use autosplit_core::split_folder::{SplitSet, ValidationContext, load_split_folder};
 use autosplit_core::split_image::SplitDefaults;
 use autosplit_core::split_image::SplitImage;
@@ -173,7 +173,7 @@ impl Harness {
                     let images = self.load();
                     self.runner.arm(images, self.now);
                 }
-                Effect::Send(_) => {}
+                Effect::Send(_) | Effect::Moment(_) => {}
             }
             self.effects.push((self.now, effect));
         }
@@ -190,6 +190,13 @@ impl Harness {
         self.effects
             .iter()
             .filter_map(|(at, effect)| if let Effect::Send(command) = effect { Some((*at, *command)) } else { None })
+            .collect()
+    }
+
+    fn moments(&self) -> Vec<Moment> {
+        self.effects
+            .iter()
+            .filter_map(|(_, effect)| if let Effect::Moment(moment) = effect { Some(*moment) } else { None })
             .collect()
     }
 
@@ -303,6 +310,27 @@ fn dummy_flag_moves_on_without_sending() {
 
     // Assert
     assert_eq!((harness.sent(), harness.current_filename()), (vec![], Some("2.png")));
+}
+
+#[test_case(&[("1.png", RED), ("2.png", BLUE)], true => Vec::<Moment>::new(); "plain split image")]
+#[test_case(&[("1_{d}.png", RED), ("2.png", BLUE)], true => vec![Moment::Dummy]; "dummy split image")]
+#[test_case(&[("start_auto_splitter_{d}.png", RED), ("1.png", BLUE)], false => vec![Moment::Dummy]; "dummy start image")]
+#[test_case(&[("1_{b}.png", RED), ("2.png", BLUE)], true => vec![Moment::ReachedBelow]; "below split image")]
+#[test_case(&[("start_auto_splitter_{b}.png", RED), ("1.png", BLUE)], false => vec![Moment::ReachedBelow]; "below start image")]
+#[test_case(&[("1_#500#.png", RED), ("2.png", BLUE)], true => vec![Moment::DelayStarted]; "delayed split image")]
+#[test_case(&[("start_auto_splitter_#500#.png", RED), ("1.png", BLUE)], false => vec![Moment::DelayStarted]; "delayed start image")]
+fn moments_for_screenshots_happen_once_when_they_happen(files: &[(&str, Bgr)], start_by_hand: bool) -> Vec<Moment> {
+    // Arrange
+    let mut harness = Harness::new(files, defaults());
+    if start_by_hand {
+        harness.start();
+    }
+
+    // Act: the image's color for a second
+    harness.feed(Some(RED), SECOND);
+
+    // Assert, with the expected value checked by test_case
+    harness.moments()
 }
 
 #[test]
