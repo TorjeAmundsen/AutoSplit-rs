@@ -154,7 +154,9 @@ jobs:
 
   build:
     needs: [changes, dev-version]
-    if: needs.changes.outputs.code == 'true'
+    # The zips hold presets/ and splits/, so a push to main that changes only those still builds
+    # them for latest-dev
+    if: needs.changes.outputs.code == 'true' || (needs.changes.outputs.data == 'true' && github.event_name == 'push')
     strategy:
       fail-fast: false
       matrix:
