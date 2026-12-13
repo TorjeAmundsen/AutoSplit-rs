@@ -69,7 +69,7 @@ Help > View Log lists everything AutoSplit-rs did and why, like why it didn't sp
 
 File > Make Split Images makes split images from a preset: a category's splits, each with a mask that keeps only the part of the screen that tells the split apart, and the threshold, pause, delay and flags it needs. AutoSplit-rs comes with presets for some categories, and you can make your own, see [Editing presets](#editing-presets).
 
-![Make Split Images: the game, preset and folder at the top left, the splits below them, and the capture region and the selected split's Output Preview on the right](docs/make-split-images.png)
+![Make Split Images: the game, preset and folder at the top left, the splits below them with Choose Splits under the list, and the capture region and the selected split's Output Preview on the right](docs/make-split-images.png)
 
 It opens beside the main window, but not during a run. While it's open, the main window only has the Help menu and Settings, so set the capture region first. Like with the [Live Tester](#live-tester), nothing is compared and a start from the timer is ignored until it closes. The split images are saved into the profile's split image folder, which the folder button beside Folder changes.
 
@@ -81,7 +81,7 @@ With [Advanced Make Split Images](#other) on, the window shows more, for checkin
 - The folder is at the top right, with Browse....
 - Edit, New, Export, Test and Save Selected are there, see below.
 
-![Make Split Images with Advanced Make Split Images on: the splits with their file names on the left, and the split image folder above the capture region on the right](docs/make-split-images-advanced.png)
+![Make Split Images with Advanced Make Split Images on: the splits with their colored file names and whether each is grabbed and saved on the left, the preset's edit, new, import and export buttons at the top, and the split image folder above the capture region on the right](docs/make-split-images-advanced.png)
 
 ### Choosing splits
 
@@ -92,6 +92,8 @@ For a preset with splits to choose, a strip at the bottom of the split list says
 - Choose Splits shows every split, with the ones that are off dimmed. Each split you can turn on or off has a checkbox on the right, and Space turns the selected split on or off. Done shows only the splits that are on again.
 - Splits compared together, like two images for one split, share one checkbox between them. A dummy goes with the split after it. Hovering a checkbox tints every split it turns on or off, so you see which dummies go with it before you click.
 - The start and reset images and the final split are always on, and say so.
+
+![Make Split Images while choosing splits: a checkbox on the right of each split that can be turned off, Scrubs turned off and dimmed, the pointer over its checkbox tinting its two dummies above it, and Done in the strip under the list](docs/make-split-images-choose-splits.png)
 - What you choose goes into the profile, for each preset, so save the profile to keep it. A split you didn't change follows the preset if the preset changes later.
 - Split images keep their number when other splits are turned on or off, so the numbers in the folder can have gaps, like `03_` and then `05_`. Nothing is renamed, so a split turned back on only needs to be grabbed again.
 - Turning off a split whose image is in the split image folder asks whether to delete that image, since AutoSplit-rs would still compare it. Keep Images is the default. A split that's off but still has its image says still compared while choosing, and the strip counts it in amber, like 1 split is off, 1 still compared. To delete its image later, turn it on and off again.
@@ -135,7 +137,7 @@ A preset with something that needs fixing shows what in the bottom line, with th
 
 With [Advanced Make Split Images](#other) on, the pencil button next to the preset edits it, and the page button starts a new preset for the same game. With it off, Fix It is the only way in, when a preset has something to fix, and the window shows everything while editing. The window title shows which preset is being edited, with a `*` in front while it has unsaved changes.
 
-![Make Split Images while editing a preset: the split list, the selected split's fields, and the Output Preview with its Mask, Live and grid buttons](docs/make-split-images-editing.png)
+![Make Split Images while editing a preset: the split list, the selected split's fields with Edges picked beside Type, its mask and screenshot, and the Exclusion image and Starts off checkboxes, and the Output Preview with its Mask, Live and grid buttons](docs/make-split-images-editing.png)
 
 - The game is picked from a list of the games with presets, or typed after New game....
 - The buttons below the list change the splits: + adds one, the two pages duplicate the selected one, - removes it, and the arrows move it. Adding puts the cursor in the new split's name.
@@ -173,7 +175,7 @@ Each split has:
 
 Switching Compare to Fade ticks Threshold and sets it to 0.995, and switching back to a method gives the split its old threshold, color and fade time again.
 
-![Make Split Images while editing a fade split: Compare set to Fade, the Color field with its swatch and Fade ms, the Mask with Clear, the threshold at 0.995, and the Output Preview showing the live capture where the mask keeps it](docs/make-split-images-fade-editing.png)
+![Make Split Images while editing a fade split: Fade picked beside Type, the Color field with its swatch and Fade ms, no mask so the whole screen is compared, the threshold at 0.999, Exclusion image grayed out, and the Output Preview, all black](docs/make-split-images-fade-editing.png)
 
 While editing a fade split, the Output Preview shows the part of the live capture that the fade is compared against, so you can see what the mask removes. The capture isn't used as the split's image, like a grab is for other splits. A fade split's image is always made from its color.
 
@@ -263,7 +265,7 @@ File > Settings has four tabs.
 
 The defaults for split images whose file names don't set their own.
 
-![The Image Settings tab with the default comparison method, threshold, delay and pause, the Fade Color Tolerance, the fade noise checkbox, and the checkboxes below them](docs/settings-image.png)
+![The Image Settings tab with the default comparison method, threshold, delay and pause, the Fade Color Tolerance, the fade noise checkbox, the checkboxes below them, and the Manual button](docs/settings-image.png)
 
 | Setting | What it does |
 | --- | --- |
@@ -283,7 +285,7 @@ The defaults for split images whose file names don't set their own.
 
 The split, reset, undo, skip and pause hotkeys must match your timer's, with global hotkeys turned on in the timer. AutoSplit-rs presses them and also listens for them, so pressing the split hotkey yourself starts a run and reset stops it. The pause hotkey is only pressed for images with the `{p}` flag. The screenshot hotkey takes a screenshot, or grabs the selected split while Make Split Images is open. The toggle auto reset image hotkey turns the reset image on and off. The record screenshots hotkey starts and stops [recording screenshots](#capture-region), also while Make Split Images is open.
 
-![The Hotkeys tab with the split hotkey set and Reset's Set Hotkey waiting for a key](docs/settings-hotkey.png)
+![The Hotkeys tab with a row for each hotkey, from Start / Split to Record screenshots, each with its Set Hotkey button](docs/settings-hotkey.png)
 
 - Click Set Hotkey and press the key, with any modifiers. Escape clears it, and clicking Set Hotkey again cancels.
 - Or type a name in the field and press Enter, like `num 1`, `ctrl+shift+f5`, `page up` or `plus`.
