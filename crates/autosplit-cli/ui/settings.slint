@@ -322,21 +322,11 @@ export component SettingsWindow inherits Window {
                 toggled => { root.changed(Setting.screenshot-on); }
             }
 
-            // Wider than the others, which these labels need
+            // A row each, since these labels don't fit in half the width
             CheckBox {
                 x: 10px;
                 y: 310px;
-                width: 185px;
-                height: 24px;
-                text: "Screenshot on {b} threshold";
-                checked <=> root.screenshot-on-below;
-                toggled => { root.changed(Setting.screenshot-on); }
-            }
-
-            CheckBox {
-                x: 195px;
-                y: 310px;
-                width: 180px;
+                width: 360px;
                 height: 24px;
                 text: "Screenshot on Dummy";
                 checked <=> root.screenshot-on-dummy;
@@ -346,7 +336,17 @@ export component SettingsWindow inherits Window {
             CheckBox {
                 x: 10px;
                 y: 334px;
-                width: 185px;
+                width: 360px;
+                height: 24px;
+                text: "Screenshot on {b} threshold";
+                checked <=> root.screenshot-on-below;
+                toggled => { root.changed(Setting.screenshot-on); }
+            }
+
+            CheckBox {
+                x: 10px;
+                y: 358px;
+                width: 360px;
                 height: 24px;
                 text: "Screenshot on Delay timing";
                 checked <=> root.screenshot-on-delay;

@@ -12,20 +12,27 @@ use autosplit_capture::convert::{Layout, PixelFormat, Yuv420};
 use autosplit_core::image::{BgraImage, Rect};
 use autosplit_core::profile::Region;
 
+use crate::device::region_warning;
+
 /// Where the frames come from.
 enum Source {
     Pngs(Vec<PathBuf>),
-    /// ffmpeg writing raw I420 frames laid out as `layout` into `frames`, `read` of them read so
-    /// far. `raw` holds the last one.
-    Video {
-        ffmpeg: Child,
-        frames: ChildStdout,
-        layout: Layout,
-        raw: Vec<u8>,
-        read: usize,
-        ended: bool,
-    },
+    Video(Video),
 }
+
+/// ffmpeg writing raw I420 frames laid out as `layout`, `read` of them read so far into `raw`.
+struct Video {
+    ffmpeg: Child,
+    frames: ChildStdout,
+    layout: Layout,
+    raw: Vec<u8>,
+    read: usize,
+    ended: bool,
+}
+
+/// How long before the start an input seek lands, which then decodes up to it. Input seeking
+/// alone can land a keyframe late in MPEG-TS, so the start itself is an output seek.
+const SEEK_LEAD_SECONDS: f64 = 10.0;
 
 /// Recorded frames, each cropped to a region like a live capture is.
 pub struct ReplayFrames {
@@ -39,9 +46,16 @@ pub struct ReplayFrames {
 
 impl ReplayFrames {
     /// The frames of `path`, a video file or a folder of PNG frames recorded at `fps`, from the
-    /// frame closest to `from` seconds in, each cropped to `region` when there's one. A video
-    /// plays at its own frame rate, so `fps` is only for folders.
-    pub fn open(path: &Path, fps: Option<f64>, region: Option<Region>, from: f64) -> Result<Self> {
+    /// frame closest to `from` seconds in, each cropped to `region`. Without one, a video is
+    /// cropped to `capture_region`, since it's what a capture device sent, and PNG frames are
+    /// used whole. A video plays at its own frame rate, so `fps` is only for folders.
+    pub fn open(
+        path: &Path,
+        fps: Option<f64>,
+        region: Option<Region>,
+        capture_region: Region,
+        from: f64,
+    ) -> Result<Self> {
         let start_at = |fps: f64| (from * fps).round() as usize;
         if path.is_dir() {
             let fps = fps.unwrap_or(60.0);
@@ -52,30 +66,44 @@ impl ReplayFrames {
         }
         let (width, height, rate) = probe(path)?;
         if !width.is_multiple_of(2) || !height.is_multiple_of(2) {
-            bail!("{} is {width}x{height}, and replay needs a video with an even width and height", path.display());
+            bail!(
+                "{} is {width}x{height}, and replay needs a video with an even width and height. Crop or scale it \
+                 with ffmpeg first.",
+                path.display()
+            );
+        }
+        if region.is_none()
+            && let Some(warning) = region_warning(&capture_region, (width, height))
+        {
+            eprintln!("{warning}");
         }
         let layout = Layout::packed(PixelFormat::Yuv420(Yuv420::I420), width, height);
         let fps = parse_rate(&rate).with_context(|| format!("reading the frame rate {rate} of {}", path.display()))?;
         let start = start_at(fps);
-        // A constant frame rate, so frame N is always N / fps seconds in, even in a video
-        // recorded with a variable one. Seeking before -i starts decoding at the keyframe before
-        // and drops the frames up to the start.
+        let seconds = start as f64 / fps;
+        let lead = (seconds - SEEK_LEAD_SECONDS).max(0.0);
         let mut ffmpeg = command("ffmpeg");
-        ffmpeg.args(["-v", "error", "-nostdin"]);
-        if start > 0 {
-            ffmpeg.args(["-ss", &format!("{:.6}", start as f64 / fps)]);
+        // The size probe gave, even for a video with rotation metadata
+        ffmpeg.args(["-v", "error", "-nostdin", "-noautorotate"]);
+        if lead > 0.0 {
+            ffmpeg.args(["-ss", &format!("{lead:.6}")]);
         }
+        ffmpeg.arg("-i").arg(path);
+        if seconds > lead {
+            ffmpeg.args(["-ss", &format!("{:.6}", seconds - lead)]);
+        }
+        // A constant frame rate, so frame N is always N / fps seconds in, even in a video
+        // recorded with a variable one. -vsync rather than -fps_mode, which ffmpeg before 5.1
+        // doesn't have.
         let mut ffmpeg = ffmpeg
-            .arg("-i")
-            .arg(path)
-            // -vsync rather than -fps_mode, which ffmpeg before 5.1 doesn't have
             .args(["-vsync", "cfr", "-r", &rate, "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"])
             .stdout(Stdio::piped())
             .spawn()
             .map_err(missing_ffmpeg)?;
         let frames = ffmpeg.stdout.take().context("reading ffmpeg's output")?;
         let raw = vec![0; layout.frame_len()];
-        Ok(Self { source: Source::Video { ffmpeg, frames, layout, raw, read: 0, ended: false }, region, fps, start })
+        let video = Video { ffmpeg, frames, layout, raw, read: 0, ended: false };
+        Ok(Self { source: Source::Video(video), region: Some(region.unwrap_or(capture_region)), fps, start })
     }
 
     /// Frame `index`, counted from 0, or `None` past the last one. A video only goes forward, so
@@ -83,81 +111,67 @@ impl ReplayFrames {
     pub fn frame(&mut self, index: usize) -> Result<Option<BgraImage>> {
         let region = self.region;
         match &mut self.source {
-            Source::Pngs(paths) => match paths.get(self.start + index) {
-                Some(path) => {
+            Source::Pngs(paths) => paths
+                .get(self.start + index)
+                .map(|path| {
                     let frame = BgraImage::open_png(path).with_context(|| format!("loading {}", path.display()))?;
-                    Ok(Some(crop(frame, region)))
-                }
-                None => Ok(None),
+                    let (width, height) = (frame.width(), frame.height());
+                    match region.map(|region| region.rect(width, height)) {
+                        Some(rect) if rect != Rect::full(width, height) => Ok(frame.view().crop_rect(rect).to_image()),
+                        _ => Ok(frame),
+                    }
+                })
+                .transpose(),
+            Source::Video(video) => match video.read_through(index)? {
+                true => convert_frame(&video.layout, &video.raw, region).map(Some),
+                false => Ok(None),
             },
-            Source::Video { ffmpeg, frames, layout, raw, read, ended } => {
-                while *read <= index {
-                    if *ended {
-                        return Ok(None);
-                    }
-                    if !read_frame(frames, raw)? {
-                        *ended = true;
-                        check_finished(ffmpeg)?;
-                        return Ok(None);
-                    }
-                    *read += 1;
-                }
-                // Converted grown to even coordinates, then cut to the region, like a live capture
-                let rect = region
-                    .map_or(Rect::full(layout.width, layout.height), |region| region.rect(layout.width, layout.height));
-                let mut converted = BgraImage::default();
-                let area = layout.convert(raw, rect, &mut converted).context("converting a frame from ffmpeg")?.area;
-                Ok(Some(crop_converted(converted, area, rect)))
-            }
-        }
-    }
-
-    /// How many frames there are from the start. A video is read to its end for it.
-    pub fn count(&mut self) -> Result<usize> {
-        match &mut self.source {
-            Source::Pngs(paths) => Ok(paths.len().saturating_sub(self.start)),
-            Source::Video { ffmpeg, frames, raw, read, ended, .. } => {
-                while !*ended {
-                    if read_frame(frames, raw)? {
-                        *read += 1;
-                    } else {
-                        *ended = true;
-                        check_finished(ffmpeg)?;
-                    }
-                }
-                Ok(*read)
-            }
         }
     }
 }
 
-/// The part of `frame` `region` covers, as a live capture crops it.
-fn crop(frame: BgraImage, region: Option<Region>) -> BgraImage {
-    let (width, height) = (frame.width(), frame.height());
-    let whole = Rect::full(width, height);
-    crop_converted(frame, whole, region.map_or(whole, |region| region.rect(width, height)))
+impl Video {
+    /// Reads up to frame `index` into `raw`. False when the video ends before it.
+    fn read_through(&mut self, index: usize) -> Result<bool> {
+        while self.read <= index {
+            if self.ended {
+                return Ok(false);
+            }
+            if !read_frame(&mut self.frames, &mut self.raw)? {
+                self.ended = true;
+                // Its errors went to the terminal
+                let status = self.ffmpeg.wait().context("waiting for ffmpeg")?;
+                if !status.success() {
+                    bail!("ffmpeg couldn't decode the video ({status})");
+                }
+                return Ok(false);
+            }
+            self.read += 1;
+        }
+        Ok(true)
+    }
 }
 
-/// `rect` of a frame, from `converted`, which holds the frame's `area` around it.
-fn crop_converted(converted: BgraImage, area: Rect, rect: Rect) -> BgraImage {
+/// `region` of a raw frame laid out as `layout`, or all of it, converted like a live capture
+/// converts it: only the region, grown to even coordinates, then cut to it.
+pub fn convert_frame(layout: &Layout, raw: &[u8], region: Option<Region>) -> Result<BgraImage> {
+    let (width, height) = (layout.width, layout.height);
+    let rect = region.map_or(Rect::full(width, height), |region| region.rect(width, height));
+    let mut converted = BgraImage::default();
+    let area = layout.convert(raw, rect, &mut converted).context("converting a frame from ffmpeg")?.area;
     if area == rect {
-        return converted;
+        return Ok(converted);
     }
-    let relative = Rect {
-        left: rect.left - area.left,
-        top: rect.top - area.top,
-        right: rect.right - area.left,
-        bottom: rect.bottom - area.top,
-    };
-    converted.view().crop_rect(relative).to_image()
+    let (dx, dy) = (area.left, area.top);
+    Ok(converted.view().crop(rect.left - dx, rect.right - dx, rect.top - dy, rect.bottom - dy).to_image())
 }
 
 impl Drop for ReplayFrames {
     /// Stops ffmpeg when the replay ends before the video does.
     fn drop(&mut self) {
-        if let Source::Video { ffmpeg, .. } = &mut self.source {
-            let _ = ffmpeg.kill();
-            let _ = ffmpeg.wait();
+        if let Source::Video(video) = &mut self.source {
+            let _ = video.ffmpeg.kill();
+            let _ = video.ffmpeg.wait();
         }
     }
 }
@@ -176,25 +190,13 @@ pub fn frame_paths(frames: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-/// Whether ffmpeg, whose output ended, decoded the whole video. Its errors went to the terminal.
-fn check_finished(ffmpeg: &mut Child) -> Result<()> {
-    let status = ffmpeg.wait().context("waiting for ffmpeg")?;
-    if !status.success() {
-        bail!("ffmpeg couldn't decode the video ({status})");
-    }
-    Ok(())
-}
-
 /// Fills `data` with the next frame. False at the end of the video.
 fn read_frame(frames: &mut ChildStdout, data: &mut [u8]) -> Result<bool> {
-    let mut filled = 0;
-    while filled < data.len() {
-        match frames.read(&mut data[filled..]).context("reading a frame from ffmpeg")? {
-            0 if filled == 0 => return Ok(false),
-            0 => bail!("ffmpeg stopped in the middle of a frame"),
-            count => filled += count,
-        }
+    let first = frames.read(data).context("reading a frame from ffmpeg")?;
+    if first == 0 {
+        return Ok(false);
     }
+    frames.read_exact(&mut data[first..]).context("ffmpeg stopped in the middle of a frame")?;
     Ok(true)
 }
 
@@ -207,7 +209,9 @@ fn probe(path: &Path) -> Result<(usize, usize, String)> {
         .output()
         .map_err(missing_ffmpeg)?;
     let text = String::from_utf8_lossy(&output.stdout);
-    let fields: Vec<&str> = text.trim().split(',').collect();
+    // MPEG-TS lists the stream again under its program, so only the first line counts
+    let fields: Vec<&str> =
+        text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("").split(',').collect();
     match fields[..] {
         [width, height, rate] if output.status.success() => {
             let size = |text: &str| text.parse::<usize>().ok().filter(|&size| size > 0);
@@ -237,6 +241,7 @@ fn missing_ffmpeg(error: std::io::Error) -> anyhow::Error {
 
 /// `program`, without a console window of its own on Windows.
 fn command(program: &str) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut command = Command::new(program);
     #[cfg(windows)]
     {

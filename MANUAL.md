@@ -560,7 +560,8 @@ autosplit compare "split_(0.95).png" frames/ --fps 60 [--profile settings.toml] 
 # profile's capture region. A folder of PNG frames is used whole, at --fps (60 by default).
 # --region X,Y,WIDTH,HEIGHT crops either one there instead, and --from starts that many seconds
 # in, with times still counted from the recording's start. With --screenshots, save the frames
-# the profile's Screenshot on settings would, named like 0496.970s_frame029818_split.png
+# the profile's Screenshot on settings would in its screenshots folder, which has to be set,
+# named like 0496.970s_frame029818_split.png
 autosplit replay settings.toml run.mp4 [--from 200] [--split-dir folder] [--region 0,0,1920,1080] [--auto-controlled] [--screenshots]
 autosplit replay settings.toml frames/ --fps 60 [--split-dir folder] [--auto-controlled] [--screenshots]
 

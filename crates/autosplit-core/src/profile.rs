@@ -5,10 +5,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::commands::Command;
+use crate::commands::{Command, Moment};
 use crate::image::Rect;
 use crate::preset::SplitChoice;
-use crate::runner::Moment;
 use crate::split_image::SplitDefaults;
 
 /// The capture region of a new profile: AutoSplit's window starts with a 640x480 region at the
@@ -120,10 +119,6 @@ fn is_default_advanced_maker(on: &bool) -> bool {
     *on == DEFAULT_ADVANCED_MAKER
 }
 
-fn is_false(value: &bool) -> bool {
-    !*value
-}
-
 fn is_true(value: &bool) -> bool {
     *value
 }
@@ -166,15 +161,15 @@ pub struct UserProfile {
     #[serde(deserialize_with = "deserialize_screenshot_on")]
     pub screenshot_on: Vec<Command>,
     /// Not in AutoSplit. Take a screenshot when a dummy image acts. Only written when on.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "is_default")]
     pub screenshot_on_dummy: bool,
     /// Not in AutoSplit. Take a screenshot when a `{b}` image reaches its threshold. Only written
     /// when on.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "is_default")]
     pub screenshot_on_below: bool,
     /// Not in AutoSplit. Take a screenshot when an image matches and its delay starts. Only
     /// written when on.
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(skip_serializing_if = "is_default")]
     pub screenshot_on_delay: bool,
     pub captured_window_title: String,
     pub capture_region: Region,

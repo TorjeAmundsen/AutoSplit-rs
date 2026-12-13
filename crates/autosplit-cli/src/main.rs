@@ -14,7 +14,7 @@ use anyhow::{Context, Result, bail};
 use autosplit::gui::{self, Options};
 use autosplit::replay_frames::{ReplayFrames, frame_paths};
 use autosplit::{device, hotkeys, platform, profile, run};
-use autosplit_core::commands::{Output, TimerLink, outputs_for};
+use autosplit_core::commands::{Moment, Output, TimerLink, outputs_for};
 use autosplit_core::compare::{CompareScratch, ComparisonMethod};
 use autosplit_core::image::BgraImage;
 use autosplit_core::profile::{Region, UserProfile};
@@ -107,8 +107,8 @@ enum CliCommand {
         /// A video file, which needs ffmpeg and ffprobe on PATH, or a folder of PNG frames, played
         /// in file name order.
         frames: PathBuf,
-        /// Frame rate a folder of PNG frames was recorded at [default: 60]. A video plays at its
-        /// own.
+        /// Frame rate a folder of PNG frames was recorded at [default: 60]. A video uses its own
+        /// frame rate
         #[arg(long, value_parser = parse_fps)]
         fps: Option<f64>,
         /// Use this split image folder instead of the profile's.
@@ -146,15 +146,10 @@ enum CliCommand {
 
 /// `X,Y,WIDTH,HEIGHT`, like `0,0,1920,1080`.
 fn parse_region(text: &str) -> Result<Region, String> {
-    let numbers: Vec<i64> = text
-        .split(',')
-        .map(|part| part.trim().parse::<i64>())
-        .collect::<Result<_, _>>()
-        .map_err(|_| "must be X,Y,WIDTH,HEIGHT, like 0,0,1920,1080".to_owned())?;
-    match numbers[..] {
-        [x, y, width, height] if width > 0 && height > 0 => Ok(Region { x, y, width, height }),
-        [_, _, _, _] => Err("its width and height must be above 0".into()),
-        _ => Err("must be X,Y,WIDTH,HEIGHT, like 0,0,1920,1080".into()),
+    let numbers: Option<Vec<i64>> = text.split(',').map(|part| part.trim().parse().ok()).collect();
+    match numbers.as_deref() {
+        Some(&[x, y, width, height]) if width > 0 && height > 0 => Ok(Region { x, y, width, height }),
+        _ => Err("must be X,Y,WIDTH,HEIGHT with a width and height above 0, like 0,0,1920,1080".into()),
     }
 }
 
@@ -483,23 +478,24 @@ fn replay(
     screenshots: bool,
 ) -> Result<()> {
     let profile = load_profile(profile_path, split_dir)?;
-    // A video is what a capture device sends, so it's cropped like one
-    let region = region.or((!frames_path.is_dir()).then_some(profile.capture_region));
-    let mut frames = ReplayFrames::open(frames_path, fps, region, from)?;
+    let mut frames = ReplayFrames::open(frames_path, fps, region, profile.capture_region, from)?;
     let fps = frames.fps;
     // Where the replay starts in the recording, which what's printed and saved counts from
     let (start_frame, start_time) = (frames.start, Duration::from_secs_f64(frames.start as f64 / fps));
     // Not the split image folder, like live screenshots without one, since these names would be
     // read as split images there
-    let screenshot_folder = match screenshots {
-        false => None,
-        true if profile.screenshot_directory.is_empty() => {
+    let screenshot_folder = screenshots.then(|| PathBuf::from(&profile.screenshot_directory));
+    match &screenshot_folder {
+        Some(folder) if folder.as_os_str().is_empty() => {
             bail!("--screenshots needs a screenshots folder, set in Settings or as screenshot_directory in the profile")
         }
-        true => Some(PathBuf::from(&profile.screenshot_directory)),
-    };
-    if let Some(folder) = screenshot_folder.as_ref().filter(|folder| !folder.is_dir()) {
-        bail!("the screenshots folder {} doesn't exist", folder.display());
+        Some(folder) if !folder.is_dir() => bail!("the screenshots folder {} doesn't exist", folder.display()),
+        _ => {}
+    }
+    let saves_any =
+        !profile.screenshot_on.is_empty() || Moment::ALL.into_iter().any(|moment| profile.screenshot_at(moment));
+    if screenshots && !saves_any {
+        eprintln!("The profile has every Screenshot on setting off, so --screenshots saves nothing.");
     }
     let mut saved = 0;
     // Saves the frame on screen as `0496.970s_frame029818_split.png`
@@ -599,7 +595,11 @@ fn replay(
             }
         }
     }
-    let played = frames.count()?;
+    // Up to the last frame compared, so a run that stops early doesn't decode the rest
+    let played = loaded.as_ref().map_or(0, |(index, _)| index + 1);
+    if played == 0 && start_frame > 0 {
+        bail!("--from {:.3} is past the end of the recording", start_time.as_secs_f64());
+    }
     let from_text = if start_frame > 0 { format!(", from {:.3}s", start_time.as_secs_f64()) } else { String::new() };
     println!("Played {} ({:.3}s{from_text}).", count(played, "frame"), played as f64 / fps);
     if let Some(folder) = &screenshot_folder {

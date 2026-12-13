@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crate::commands::Command;
+use crate::commands::{Command, Moment};
 use crate::compare::CompareScratch;
 use crate::fade::{FadeTracker, reached};
 use crate::image::BgraView;
@@ -45,30 +45,6 @@ pub enum Effect {
     /// Something happened that doesn't send the timer anything, which the profile can take a
     /// screenshot of.
     Moment(Moment),
-}
-
-/// A moment in a run that sends the timer nothing (see [`Effect::Moment`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Moment {
-    /// A dummy image acted: a split image moved on to the next one, or a start image started the
-    /// run without telling the timer.
-    Dummy,
-    /// A `{b}` start or split image reached its threshold, and acts once it drops back below.
-    ReachedBelow,
-    /// A start or split image matched and its delay started.
-    DelayStarted,
-}
-
-impl Moment {
-    /// Its name in `autosplit replay`'s output and screenshot file names, as wide as a command's
-    /// at most.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Dummy => "dummy",
-            Self::ReachedBelow => "below",
-            Self::DelayStarted => "delay",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -910,9 +886,7 @@ impl Runner {
             capture,
         );
         self.status.blocked = blocked;
-        if armed {
-            self.effects.push(Effect::Moment(Moment::ReachedBelow));
-        }
+        self.effects.extend(armed.then_some(Effect::Moment(Moment::ReachedBelow)));
         self.highest = self.highest.max(best);
         self.status.similarity = Some(best);
         self.status.highest = Some(self.highest);
@@ -984,9 +958,7 @@ impl Runner {
         );
         let matched = matched.map(|slot| group.start + slot);
         self.status.blocked = blocked;
-        if armed {
-            self.effects.push(Effect::Moment(Moment::ReachedBelow));
-        }
+        self.effects.extend(armed.then_some(Effect::Moment(Moment::ReachedBelow)));
         let next_tick = next_grid_tick(epoch, now, interval(self.settings.defaults.fps_limit));
 
         self.highest = self.highest.max(best);
